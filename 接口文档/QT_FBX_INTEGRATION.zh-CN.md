@@ -1,8 +1,8 @@
 # Qt 三维手部视图接入
 
-更新日期 2026-11-25 · 对应 11.20-MSVC
+更新日期 2026-12-01
 
-`HexQtFbxView` 是适用于 11.20-MSVC SDK 的 Qt Widgets 组件。它将 SDK 每手 21 节点的姿态显示为与 Unity `kulou_shou_New1.fbx` 骨架配套的三维手部网格。接入现有 Qt 应用前，可以先运行最小示例查看左右手的待机姿态。
+`HexQtFbxView` 是随本版 Windows x64 MSVC SDK 提供的 Qt Widgets 组件。它将 SDK 每手 21 节点的姿态显示为与 Unity `kulou_shou_New1.fbx` 骨架配套的三维手部网格。接入现有 Qt 应用前，可以先运行最小示例查看左右手的待机姿态。
 
 ## 选择示例
 
@@ -10,18 +10,18 @@
 | --- | --- | --- |
 | 集成或快速试用三维视图 | [`examples/qt_fbx_embed`](../examples/qt_fbx_embed/main.cpp) | 无参数查看待机姿态。用命令行指定串口，等数据到达后按键盘 `R` 快速校准。窗口显示两只三维手及状态提示。 |
 | 使用完整包中的 Windows 查看器 | `examples/qt_skeleton_viewer/bin/qt_skeleton_viewer.exe` | 用左栏选择连接方式和串口，点击「R 快速校准（2 秒）」。窗口并排显示线框和三维网格，并提供标定进度、实时角度、档案和事件记录。 |
-| 维护历史线框工程 | 公开包保留的 `examples/qt_skeleton_viewer`，以及完整包中的 Linux Qt 示例 | 适用于现有线框流程。Linux x64 继续使用随包的 Linux 库和单无线接收器。 |
+| 使用 Linux x64 骨骼线框 | `examples/qt_skeleton_viewer` | 使用本版 Linux x64 SDK 及同包头文件，支持单无线接收器和左右双有线串口。 |
 
 ## 编译并运行最小示例
 
-在解压后同时包含 `examples` 和 `接口文档` 的 SDK 根目录运行。已有同版本 11.20-MSVC 的项目可按下表目录合并 Qt 接入组件与示例，继续使用现有 SDK 运行库。
+在解压后同时包含 `examples` 和 `接口文档` 的 SDK 根目录运行。更新现有项目时，请同步部署本版 SDK 与 Qt 视图组件。
 
 | 相对路径 | 用途 |
 | --- | --- |
-| `接口文档/library/include/hex_glove/` | 11.20-MSVC 公开头文件及 Qt 视图入口 `hex_qt_fbx_view.h` |
-| `接口文档/library/windows-x64/HexaCercleGlove.dll`、`HexaCercleGlove.lib` | 原版 11.20-MSVC SDK 及导入库 |
-| `接口文档/library/windows-x64/HexQtFbxView.dll`、`HexQtFbxView.lib` | Qt 视图与配套模型数据及视图导入库 |
-| `接口文档/library/windows-x64/` 中的 `msvcp140*.dll` 和 `vcruntime140*.dll` | 随应用部署的 x64 Visual C++ 运行库 |
+| `接口文档/library/include/hex_glove/` | 本版公开头文件及 Qt 视图入口 `hex_qt_fbx_view.h` |
+| `接口文档/library/windows-x64-MSVC/HexaCercleGlove.dll`、`HexaCercleGlove.lib` | 本版 Windows MSVC SDK 及导入库 |
+| `接口文档/library/windows-x64-MSVC/HexQtFbxView.dll`、`HexQtFbxView.lib` | Qt 视图与配套模型数据及视图导入库 |
+| `接口文档/library/windows-x64-MSVC/` 中的 `msvcp140*.dll` 和 `vcruntime140*.dll` | 随应用部署的 x64 Visual C++ 运行库 |
 | `examples/qt_fbx_embed` | 最小 Qt Widgets 示例及 CMake 工程 |
 
 三维组件需要 **Windows x64、Visual Studio 2022 C++ 工具链、Qt 6.5.3 MSVC x64 Release** 和支持 **OpenGL 3.3** 的显卡驱动。编译与运行使用同一套 Qt Release 库。模型网格、默认模型映射和待机姿态随 `HexQtFbxView.dll` 提供。
@@ -41,7 +41,7 @@ $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$Qt\plugins\platforms"
 .\build-qt-fbx-embed\Release\qt_fbx_embed.exe
 ```
 
-无参数时，窗口显示左右手待机姿态。需要接入实机时，以下两条命令任选一条，并将示例端口改为实际 COM 口。
+无参数时，窗口显示左右手待机姿态。接入实机时，按连接方式选择命令，并替换为设备管理器中的实际 COM 口。双有线按左手、右手顺序传入两个不同端口。
 
 ```powershell
 # 无线接收器
@@ -55,9 +55,9 @@ $env:QT_QPA_PLATFORM_PLUGIN_PATH = "$Qt\plugins\platforms"
 
 ## 操作完整 Windows 查看器
 
-1. 在完整包中启动 `examples/qt_skeleton_viewer/bin/qt_skeleton_viewer.exe`。左侧「设备连接」选择「无线（单接收器）」或「有线（双串口）」。有线模式按左、右手各选一个不同的实际数据口，再点击「连接手套」。
+1. 在完整包中启动 `examples/qt_skeleton_viewer/bin/qt_skeleton_viewer.exe`。在左侧「设备连接」选择「无线（单接收器）」或「有线（双串口）」，填入接收器串口或左右手各自的数据口，再点击「连接手套」。Linux 线框查看器也使用相同的连接方式，双有线命令为 `qt_skeleton_viewer --wired /dev/ttyUSB0 /dev/ttyUSB1`，按实际设备替换端口。
 2. 顶部状态显示连接阶段、「输出」和「新帧」的手别、上位机观测的新帧率和电量。先等所选手输出数据，再平放手掌、自然伸直手指，点击「R 快速校准（2 秒）」。通过「标定进度」查看采集结果。
-3. 校准完成且收到跟踪帧后，「SDK 骨骼线框」和「FBX 手部模型」并排显示对应手势。需要看关节角时，手指伸直并点击「角度归零（手指伸直）」。需要采集完整的标准 11 通道两姿态七步校准时，使用「开始双手七步校准」和「标定进度」中的提示。
+3. 校准完成且收到跟踪帧后，「SDK 骨骼线框」和「FBX 手部模型」并排显示对应手势。需要看关节角时，手指伸直并点击「角度归零（手指伸直）」。M7 和 M11 可使用「开始双手七步校准」采集两姿态校准，请跟随「标定进度」中的提示。
 
 **对指吸附快捷键属于完整 Windows 查看器。** 启动时吸附关闭。在查看器窗口中让 `Ctrl`、`X`、`F` 同时处于按下状态，按键顺序不限。常用操作是按住 `Ctrl` 和 `X`，再轻按 `F`。三键组合每次只切换一次，长按不会连切。松开任意一键后可以再次触发。开关状态见「事件记录」，本次运行内重新连接会沿用当前选择。退出串口输入框的编辑状态后使用该快捷键，在校准结束后再切换。
 
@@ -181,4 +181,4 @@ void updateFbxPanel(QWidget* view, HexPartnerHandle partner, HexMocapHandle moca
 
 ## 迁移原 Qt 骨骼查看器
 
-如果现有项目源自 11.20-MSVC 的 `examples/qt_skeleton_viewer`，保留原有串口、校准、角度和线框逻辑。构建时链接 `HexQtFbxView.lib`。使用 `hex_qt_fbx_create` 创建三维面板，将原先向三维面板提交姿态和清除手的调用替换为 `hex_qt_fbx_set_pose` 或 `hex_qt_fbx_set_pose_with_basis`。默认模型和快速 R 可以使用上表中的公开调用。随包最小示例演示这条接入路径。
+从 11.20-MSVC 更新时，单无线接收器继续使用 `hex_partner_create`，左右双有线串口继续使用 `hex_partner_create_wired`。两个入口共用相同的校准、角度和线框流程。构建时链接本版 `HexQtFbxView.lib`。调用 `hex_qt_fbx_create` 创建三维面板，再调用 `hex_qt_fbx_set_pose` 或 `hex_qt_fbx_set_pose_with_basis` 提交姿态或恢复待机显示。默认模型和快速 R 的用法见上表。

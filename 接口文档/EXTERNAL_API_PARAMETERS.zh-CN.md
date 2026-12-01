@@ -3,7 +3,7 @@
 本手册与 [对外 API 说明](EXTERNAL_API.zh-CN.md) 配套，按交付头文件列出接入所需函数的**完整 C 签名、每个参数、返回值与调用条件**。具体结构体字段和 21 节点顺序以随包 `library/include/hex_glove/` 中的头文件为准。库中还有内部函数，本手册只覆盖对外接入接口。
 
 > **阅读顺序**：[文档入口](README.zh-CN.md) → [接入指南](EXTERNAL_INTEGRATION.zh-CN.md) → 本页参数与返回值。  
-Windows 11.20-MSVC 增加四个有线入口。Linux x64 沿用 10.16 的单接收器库，编译时使用 `library/linux-x64/include`。调用前可用 `hex_mocap_get_abi_info` 核对其列出的结构大小。
+12.01 多平台库共用 `library/include` 中的声明。调用前可用 `hex_mocap_get_abi_info` 核对其列出的结构大小。
 
 ## 本页目录
 
@@ -143,6 +143,8 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 
 ## 2. 高层连接与标定：`hex_partner_api.h`
 
+双有线工作流使用 `HexPartnerHandle hex_partner_create_wired(HexGloveHandle glove, HexMocapHandle mocap, HexExternalHandle external, const HexPartnerConfig* config, const char* left_port, const char* right_port)`。按左、右传入两个不同的端口，成功时返回待连接句柄。应用调用 `hex_partner_connect` 和 `hex_partner_tick` 推进连接。[双有线工作流](PARTNER_INTEGRATION.zh-CN.md#双有线串口)
+
 以下 `handle` 均为 `HexPartnerHandle`。`connect`、`tick`、标定和档案操作的异步最终结果见 `HexPartnerStatus.operation_sequence/kind/state/error`；`get_event` 可按序号读取事件。普通失败从 `status.last_error` 读取 `HexPartnerError`，再用 `hex_partner_error_string` 解释。
 
 | 函数完整签名 | 参数说明 | 返回值／条件 |
@@ -150,7 +152,6 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `uint32_t hex_partner_get_api_version(void)` | 无参数。 | 工作流 ABI 版本号。 |
 | `int hex_partner_config_init(HexPartnerConfig* config)` | `config`：调用方可写配置结构，随后可修改端口、超时等字段。 | `1/0`；创建 partner 前调用。 |
 | `HexPartnerHandle hex_partner_create(HexGloveHandle glove, HexMocapHandle mocap, HexExternalHandle external, const HexPartnerConfig* config)` | `glove`：已创建且空闲的手套句柄；`mocap`：由此 glove 创建的骨骼句柄；`external`：同一对句柄创建的可选快照句柄，可为 `NULL`；`config`：经初始化的配置。 | 成功返回句柄，失败返回 `NULL`；不接管传入句柄所有权。 |
-| `HexPartnerHandle hex_partner_create_wired(HexGloveHandle glove, HexMocapHandle mocap, HexExternalHandle external, const HexPartnerConfig* config, const char* left_port, const char* right_port)` | Windows x64。借用空闲 glove、由它建立的 mocap，以及可选的同组 external。`config` 须已初始化。两个 UTF-8 数据口按左、右指定，须互异。 | 成功返回会话，参数错误返回 `NULL`。此时尚未打开串口，随后调用 `hex_partner_connect` 并定时 `tick`。 |
 | `void hex_partner_destroy(HexPartnerHandle handle)` | `handle`：partner 句柄。 | 无返回；先于底层三个句柄销毁。 |
 | `int hex_partner_connect(HexPartnerHandle handle, int64_t monotonic_ms)` | `monotonic_ms`：调用时的主机单调毫秒。 | `1` 表示连接请求受理，**不表示串口或双手已就绪**；继续 `tick` 并查 `phase`、`fresh_hand_mask`。 |
 | `int hex_partner_disconnect(HexPartnerHandle handle)` | `handle`：目标会话。 | `1/0`；停止自动重连并关闭串口。 |
@@ -194,7 +195,7 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 
 `HexExternalFrame.pose[0/1]` 各有 21 节点；`flexion_deg[0/1][15]` 对应左右手的 `thumb_cmc, thumb_mcp, thumb_ip, index_mcp, index_pip, index_dip, middle_mcp, middle_pip, middle_dip, ring_mcp, ring_pip, ring_dip, little_mcp, little_pip, little_dip`，单位度。`tracked_hand_mask` 表示有真实跟踪骨骼，`fresh_hand_mask` 表示本轮有新数据，`angle_valid_mask` 表示 15 项角度有效。`update_index` 是捕获次数，**不是设备帧号**；`host_timestamp_ms` 是单调时钟，**不是 UTC**。两手在同一宿主更新后缓存，不保证硬件同步采样。
 
-## 4. 直接连接与设备信息：`hex_glove_api.h`、`hex_hardware_info_api.h`
+## 4. 直接连接与设备信息：`hex_glove_api.h`、`hex_runtime_api.h`
 
 以下 `handle` 均为 `HexGloveHandle`。使用 partner 时不要直接调用本节的连接/断开函数。
 
@@ -203,10 +204,12 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `HexGloveHandle hex_glove_create(void)` | 无参数。 | 成功返回会话，失败 `NULL`；尚未打开串口。 |
 | `void hex_glove_destroy(HexGloveHandle handle)` | `handle`：会话。 | 无返回；应在销毁 mocap 后调用。 |
 | `int hex_glove_start(HexGloveHandle handle, const char* port_name)` | `port_name`：UTF-8 串口名。 | `1/0`；失败后查 `hex_glove_get_last_open_error`。 |
-| `int hex_glove_start_wired(HexGloveHandle handle, const char* left_port, const char* right_port)` | Windows x64。两个以 NUL 结尾的 UTF-8 数据口按左、右指定，须互异。各端口的帧须匹配该手。 | `1` 表示两口均已打开并启动，`0` 表示失败，本次已打开的端口会关闭。 |
-| `uint32_t hex_glove_get_wired_open_mask(HexGloveHandle handle)` | Windows x64。查询物理串口的当前打开状态，位 0 左，位 1 右。 | 两口均开为 `3`，无线模式或无效句柄为 `0`。实际入帧另查 `fresh_hand_mask`。 |
-| `int hex_glove_get_last_wired_open_error(HexGloveHandle handle, int* hand, uint32_t* stage, uint32_t* platform_code)` | Windows x64。三个输出指针均须有效。`hand` 为 0 左、1 右、−1 无单侧错误。阶段值沿用下一行。`platform_code` 是原始系统码。 | `1` 表示成功读取诊断，`0` 表示参数无效。阶段为 0 表示未记录打开错误。 |
-| `int hex_glove_get_last_open_error(HexGloveHandle handle, uint32_t* stage, uint32_t* platform_code)` | `stage`：失败阶段输出（`0` 无、`1` 端口名、`2` 系统打开、`3` 串口配置、`4` 启动命令）；`platform_code`：原始系统错误码输出。 | `1/0`；两输出指针必须有效。 |
+| `int hex_glove_start_wired(HexGloveHandle handle, const char* left_port, const char* right_port)` | 左、右数据端口，须互异。每路只采用对应手的包。 | `1/0`。启动失败时释放两路端口。 |
+| `int hex_glove_start_external(HexGloveHandle handle, const HexGloveExternalIo* io)` | 宿主已配置接收器，提供 `struct_size/context/read/write/flush_input`。 | `1/0`。结束时先调用 `hex_glove_abort`，再释放上下文和串口。[Android 接入](ANDROID_INTEGRATION.zh-CN.md) |
+| `int hex_glove_start_wired_external(HexGloveHandle handle, const HexGloveExternalIo* left_io, const HexGloveExternalIo* right_io)` | 按左右手顺序传入两组独立的外部 I/O 回调。 | `1/0`。两路回调可并行执行。 |
+| `uint32_t hex_glove_get_wired_open_mask(HexGloveHandle handle)` | 查询当前打开位。 | 左侧为 `1`，右侧为 `2`，两路为 `3`。单接收器模式返回 `0`。 |
+| `int hex_glove_get_last_wired_open_error(HexGloveHandle handle, int* hand, uint32_t* stage, uint32_t* platform_code)` | `hand` 输出 `0` 左、`1` 右、`-1` 无单侧。`stage` 和 `platform_code` 见下文。 | `1/0`。三个输出指针须有效。 |
+| `int hex_glove_get_last_open_error(HexGloveHandle handle, uint32_t* stage, uint32_t* platform_code)` | `stage`：失败阶段输出（`0` 无、`1` 端口名、`2` 系统打开、`3` 串口配置、`4` 接收器握手、`5` 接收线程）；`platform_code`：原始系统错误码输出。 | `1/0`；两输出指针必须有效。 |
 | `void hex_glove_abort(HexGloveHandle handle)` | `handle`：已启动会话。 | 无返回；正常断开并关闭串口。 |
 | `int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot* out)` | `out`：设备基础信息输出。 | `1/0`；仍检查左右在线、信道回复和硬件字节有效位。此结构没有 `struct_size`。 |
 | `int hex_glove_get_hardware_info(HexGloveHandle handle, int hand, HexGloveHardwareInfo* info)` | `hand`：`0/1`；`info`：先设 `struct_size=sizeof(*info)`。 | `1/0`；并检查 `info->valid`，再使用固件、硬件及传感器字段。 |
@@ -237,11 +240,11 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `int hex_mocap_profile_load(HexMocapHandle handle, const char* path_utf8)` | `path_utf8`：校准配置文件路径。 | `1/0`；宜在逐帧求解前加载。 |
 | `int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float seconds)` | `hand_mask`：`1/2/3`；`seconds`：采样时长（秒）。 | `1/0`；随后持续 `update` 并查询 R 进度；双手 mask 3 同时采样。 |
 | `int hex_mocap_get_r_capture_info(HexMocapHandle handle, HexMocapRCaptureInfo* info)` | `info`：先设 `struct_size`。 | `1/0`；读取 `state`、`hand_mask`、`progress` 和新帧手位。 |
-| `int hex_mocap_seven_step_begin_endpoints(HexMocapHandle handle, int hand_mask)` | Windows x64。以规范 M11 映射及所选手有效输入开始 Q17 七步，掩码 1 左、2 右、3 双手。 | `1` 表示成功启动，持续更新并查询七步状态，按手读取端点采样状态。 |
-| `int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMocapContactEndpointStatus* status)` | Windows x64。`hand` 为 0/1，输出先设 `struct_size`。 | `1` 表示读出状态。查看 `phase`、`completed_mask`、`pinch_samples`、`claw_samples`。前三个基础姿势阶段可返回 phase 0。 |
-| `int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask)` | Windows x64。在 Q17 对指步骤暂停时，选择当前需重采的手。 | `1` 表示开始重采，当前指已采集的捏、掐端点将重置。仅继续已有采样时使用 `hex_mocap_contact_retry`。 |
-| `int hex_mocap_set_opposition_assist_enabled(HexMocapHandle handle, int enabled)` | Windows x64。`0` 关、`1` 开，控制整个会话双手的对指显示辅助。 | `1/0`。切换在下一次跟踪采样生效。SDK 新建会话默认开，Windows Qt 示例显式设为关。加载档案后继续使用当前选择。 |
-| `int hex_mocap_get_opposition_assist_enabled(HexMocapHandle handle, int* enabled)` | Windows x64。必填非空输出指针。 | `1` 表示成功读出 `0/1`。该选项保存在会话内，写出档案时不保存。 |
+| `int hex_mocap_seven_step_begin_endpoints(HexMocapHandle handle, int hand_mask)` | 以适配 M7 或 M11 的模型映射及所选手有效输入开始 Q17 七步，掩码 1 左、2 右、3 双手。 | `1` 表示成功启动，持续更新并查询七步状态，按手读取端点采样状态。 |
+| `int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMocapContactEndpointStatus* status)` | `hand` 为 0/1，输出先设 `struct_size`。 | `1` 表示读出状态。查看 `phase`、`completed_mask`、`pinch_samples`、`claw_samples`。前三个基础姿势阶段可返回 phase 0。 |
+| `int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask)` | 在 Q17 对指步骤暂停时，选择当前需重采的手。 | `1` 表示开始重采，当前指已采集的捏、掐端点将重置。仅继续已有采样时使用 `hex_mocap_contact_retry`。 |
+| `int hex_mocap_set_opposition_assist_enabled(HexMocapHandle handle, int enabled)` | `0` 关、`1` 开，控制整个会话双手的对指显示辅助。 | `1/0`。切换在下一次跟踪采样生效。SDK 新建会话默认开，Windows Qt 示例显式设为关。加载档案后继续使用当前选择。 |
+| `int hex_mocap_get_opposition_assist_enabled(HexMocapHandle handle, int* enabled)` | 必填非空输出指针。 | `1` 表示成功读出 `0/1`。该选项保存在会话内，写出档案时不保存。 |
 | `int hex_mocap_calibrate_angles(HexMocapHandle handle, int hand_mask)` | `hand_mask`：`1/2/3`，所选手须有有效姿态并保持伸直中立。 | `1/0`；在传感器 R 后建立**独立的几何角度零位**。 |
 | `int hex_mocap_get_precise_angles(HexMocapHandle handle, int hand, HexAnglesSnapshot* angles)` | `hand`：`0/1`；`angles`：先设 `struct_size`。 | `1/0`；检查 `calibrated` 和 `valid_mask`。`finger[5][4]` 无独立拇指 CMC 项。 |
 | `uint32_t hex_mocap_get_api_version(void)` | 无参数。 | 软件 API 版本号，非设备固件版本。 |
