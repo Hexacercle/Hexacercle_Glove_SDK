@@ -1,34 +1,62 @@
 cmake_minimum_required(VERSION 3.16)
 project(HexSdkExamples LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-get_filename_component(PACKAGE_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-set(SDK_LIBRARY_ROOT "${PACKAGE_ROOT}/接口文档/library")
-add_library(HexaCercleGlove SHARED IMPORTED)
-if(WIN32)
-    if(NOT MSVC)
-        message(FATAL_ERROR "This Windows package requires MSVC x64 (Visual Studio 2022).")
-    endif()
-    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-        message(FATAL_ERROR "Use the x64 platform: -A x64")
-    endif()
-    set(SDK_BIN "${SDK_LIBRARY_ROOT}/windows-x64")
-    set(SDK_INCLUDE "${SDK_LIBRARY_ROOT}/include")
-    set_target_properties(HexaCercleGlove PROPERTIES
-        IMPORTED_LOCATION "${SDK_BIN}/HexaCercleGlove.dll"
-        IMPORTED_IMPLIB "${SDK_BIN}/HexaCercleGlove.lib")
-    file(GLOB SDK_MSVC_RUNTIME CONFIGURE_DEPENDS
-        "${SDK_BIN}/msvcp140*.dll" "${SDK_BIN}/vcruntime140*.dll"
-        "${SDK_BIN}/concrt140.dll")
+set(SDK_LIBRARY_ROOT "${CMAKE_CURRENT_LIST_DIR}/../接口文档/library")
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" sdk_processor)
+
+if(ANDROID)
+    set(sdk_platform "android/${ANDROID_ABI}")
+elseif(WIN32 AND MSVC AND CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+    set(sdk_platform windows-x64-MSVC)
+    set(sdk_import_library HexaCercleGlove.lib)
+    set(sdk_runtime_files msvcp140.dll msvcp140_2.dll vcruntime140.dll vcruntime140_1.dll)
+elseif(WIN32 AND MINGW AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND sdk_processor MATCHES "^(amd64|x86_64)$")
+    set(sdk_platform windows-x64)
+    set(sdk_import_library libHexaCercleGlove.dll.a)
+    set(sdk_runtime_files libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND sdk_processor MATCHES "^(x86_64|amd64)$")
+    set(sdk_platform linux-x64)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND sdk_processor MATCHES "^(aarch64|arm64)$")
+    set(sdk_platform linux-arm64)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND sdk_processor MATCHES "^arm(v7.*)?$")
+    set(sdk_platform linux-armv7hf)
 else()
-    set(SDK_BIN "${SDK_LIBRARY_ROOT}/linux-x64")
-    set(SDK_INCLUDE "${SDK_BIN}/include")
-    set_target_properties(HexaCercleGlove PROPERTIES
-        IMPORTED_LOCATION "${SDK_BIN}/libHexaCercleGlove.so")
+    message(FATAL_ERROR "No SDK library for ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR} with ${CMAKE_CXX_COMPILER_ID}.")
 endif()
+
+set(sdk_bin "${SDK_LIBRARY_ROOT}/${sdk_platform}")
+add_library(HexaCercleGlove SHARED IMPORTED)
 set_target_properties(HexaCercleGlove PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "${SDK_INCLUDE}")
+    INTERFACE_INCLUDE_DIRECTORIES "${SDK_LIBRARY_ROOT}/include")
+
+if(WIN32)
+    set(sdk_library "${sdk_bin}/HexaCercleGlove.dll")
+    set_target_properties(HexaCercleGlove PROPERTIES IMPORTED_IMPLIB "${sdk_bin}/${sdk_import_library}")
+    list(TRANSFORM sdk_runtime_files PREPEND "${sdk_bin}/")
+else()
+    set(sdk_library "${sdk_bin}/libHexaCercleGlove.so")
+    set_target_properties(HexaCercleGlove PROPERTIES IMPORTED_NO_SONAME TRUE)
+endif()
+if(NOT EXISTS "${sdk_library}")
+    message(FATAL_ERROR "Missing SDK library ${sdk_library}.")
+endif()
+set_target_properties(HexaCercleGlove PROPERTIES IMPORTED_LOCATION "${sdk_library}")
+
+if(WIN32)
+    set(sdk_run_dir "${CMAKE_CURRENT_BINARY_DIR}")
+    if(CMAKE_CONFIGURATION_TYPES)
+        string(APPEND sdk_run_dir "/$<CONFIG>")
+    endif()
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${sdk_run_dir}")
+    add_custom_target(copy_sdk_runtime
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${sdk_run_dir}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${sdk_library}" ${sdk_runtime_files} "${sdk_run_dir}"
+        VERBATIM)
+endif()
 
 foreach(demo sdk_quickstart external_snapshot partner_workflow)
     add_executable(${demo} "${demo}/main.cpp")
@@ -37,12 +65,8 @@ foreach(demo sdk_quickstart external_snapshot partner_workflow)
         target_compile_options(${demo} PRIVATE /utf-8)
     endif()
     if(WIN32)
-        add_custom_command(TARGET ${demo} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${SDK_BIN}/HexaCercleGlove.dll" ${SDK_MSVC_RUNTIME}
-                "$<TARGET_FILE_DIR:${demo}>"
-            VERBATIM)
-    else()
-        set_target_properties(${demo} PROPERTIES BUILD_RPATH "${SDK_BIN}")
+        add_dependencies(${demo} copy_sdk_runtime)
+    elseif(NOT ANDROID)
+        set_target_properties(${demo} PROPERTIES BUILD_RPATH "${sdk_bin}")
     endif()
 endforeach()

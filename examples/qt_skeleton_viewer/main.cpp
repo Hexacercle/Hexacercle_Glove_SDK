@@ -2,9 +2,13 @@
 #include "hex_glove/hex_mocap_api.h"
 #include "hex_glove/hex_external_api.h"
 #include "hex_glove/hex_partner_api.h"
-#include "hex_glove/hex_hardware_info_api.h"
+#include "hex_glove/hex_runtime_api.h"
 #include "hex_glove/hex_pipeline_api.h"
+#ifdef _WIN32
+#include "hex_glove/hex_qt_fbx_view.h"
+#else
 #include "unity_mapping.h"
+#endif
 #include "../angle_output.h"
 #include <QApplication>
 #include <QDebug>
@@ -18,13 +22,14 @@
 #include <QWidget>
 #include <QByteArray>
 #include <QComboBox>
-#include <QCheckBox>
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QFileInfo>
 #include <QGroupBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QScrollArea>
@@ -33,25 +38,75 @@
 #include <QTextOption>
 #include <QSizePolicy>
 #include <QShortcut>
-#include <QSignalBlocker>
 #include <cmath>
+#include <functional>
 #include <utility>
 
-// These exports are declared in the SDK's internal headers.
-extern "C" {
-HEX_GLOVE_API int hex_mocap_start_r_capture_remount(HexMocapHandle handle, int hand_mask, float seconds);
-HEX_GLOVE_API int hex_mocap_cancel_r(HexMocapHandle handle);
-HEX_GLOVE_API int hex_mocap_set_legacy_live_recovery(HexMocapHandle handle, int enabled);
-HEX_GLOVE_API int hex_mocap_get_hand_driver_state(HexMocapHandle handle, int hand, HexMocapHandDriverState* state);
-HEX_GLOVE_API int hex_glove_list_ports(char* buffer, uint32_t capacity, uint32_t* required);
-}
-
 namespace {
-constexpr float quickRSeconds = 2.0f;
 constexpr qint64 quickRTimeoutMs = 8000;
 constexpr int renderIntervalMs = 16;
 constexpr qint64 textIntervalMs = 100;
 constexpr uint32_t udpBufferSize = 65508;
+
+#ifdef Q_OS_WIN
+class CtrlXFShortcut final : public QObject {
+public:
+    CtrlXFShortcut(QWidget& window, std::function<void()> trigger)
+        : window_(window), trigger_(std::move(trigger)) {
+        qApp->installEventFilter(this);
+    }
+
+protected:
+    bool eventFilter(QObject* receiver, QEvent* event) override {
+        const auto type = event->type();
+        if ((receiver == &window_ && type == QEvent::WindowDeactivate) ||
+            (type == QEvent::ApplicationStateChange && qApp->applicationState() != Qt::ApplicationActive)) {
+            xDown_ = fDown_ = latched_ = false;
+            return false;
+        }
+        if (type != QEvent::KeyPress && type != QEvent::KeyRelease && type != QEvent::ShortcutOverride)
+            return false;
+        const auto* target = qobject_cast<QWidget*>(receiver);
+        if (!target || target->window() != &window_) return false;
+        auto* key = static_cast<QKeyEvent*>(event);
+        const int code = key->key();
+        if (code != Qt::Key_X && code != Qt::Key_F && code != Qt::Key_Control) return false;
+        const auto* input = qobject_cast<const QLineEdit*>(target);
+        const bool editing = input && !input->isReadOnly();
+        const bool pressed = type != QEvent::KeyRelease;
+        const bool control = code == Qt::Key_Control ? pressed : key->modifiers().testFlag(Qt::ControlModifier);
+        const bool nextX = code == Qt::Key_X ? pressed : xDown_;
+        const bool nextF = code == Qt::Key_F ? pressed : fDown_;
+        const bool chord = control && nextX && nextF;
+
+        // Qt's single-stroke shortcuts can claim Ctrl+X or Ctrl+F before KeyPress.
+        // Claim the completing key only when the three-key chord will be used.
+        if (type == QEvent::ShortcutOverride) {
+            if (!editing && chord) {
+                key->accept();
+                return true;
+            }
+            return false;
+        }
+        if (key->isAutoRepeat()) return !editing && latched_ && chord;
+
+        xDown_ = nextX;
+        fDown_ = nextF;
+        const bool risingEdge = chord && !latched_;
+        latched_ = chord;
+        if (editing || !chord) return false;
+        if (risingEdge) trigger_();
+        return true;
+    }
+
+private:
+    QWidget& window_;
+    std::function<void()> trigger_;
+    bool xDown_ = false;
+    bool fDown_ = false;
+    bool latched_ = false;
+};
+#endif
 
 struct ConnectionSelection {
     bool wired = false;
@@ -111,8 +166,13 @@ struct ViewerSession {
         if (!glove) return 2;
         mocap = hex_mocap_create(glove);
         if (!mocap) return 3;
+#ifdef Q_OS_WIN
+        const bool initialized = profile
+            ? hex_mocap_profile_load(mocap, profile) != 0 : hex_qt_fbx_configure_default_model(mocap) != 0;
+#else
         const bool initialized = profile
             ? hex_mocap_profile_load(mocap, profile) != 0 : installUnityMapping(mocap);
+#endif
         if (!initialized || !hex_mocap_set_legacy_live_recovery(mocap, 1)) return 4;
 #ifdef Q_OS_WIN
         if (!hex_mocap_set_opposition_assist_enabled(mocap, oppositionAssist ? 1 : 0)) return 4;
@@ -171,7 +231,6 @@ QString handNames(uint32_t mask) {
     return QStringLiteral("无");
 }
 
-#ifdef Q_OS_WIN
 QString endpointPrompt(const HexMocapContactEndpointStatus& status) {
     switch (status.phase) {
     case HEX_MOCAP_ENDPOINT_PREPARING: return QStringLiteral("准备指腹捏合");
@@ -185,7 +244,6 @@ QString endpointPrompt(const HexMocapContactEndpointStatus& status) {
     default: return QStringLiteral("等待采集");
     }
 }
-#endif
 } // namespace
 
 class SkeletonCanvas : public QWidget {
@@ -199,7 +257,14 @@ public:
     bool wristXyEnabled = false;
     bool viewBasisValid[2]{};
     HexMocapVec3 viewUp[2]{}, viewRight[2]{};
-    SkeletonCanvas() { setMinimumSize(440, 260); setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding); }
+    SkeletonCanvas() {
+#ifdef Q_OS_WIN
+        setMinimumSize(280, 260);
+#else
+        setMinimumSize(440, 260);
+#endif
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
     static HexMocapVec3 subtract(HexMocapVec3 a,HexMocapVec3 b) {
         return {a.x-b.x,a.y-b.y,a.z-b.z};
     }
@@ -235,6 +300,21 @@ public:
         if(!frontViewBasis(hand,visiblePose(hand),up,right)) return;
         viewUp[hand]=up; viewRight[hand]=right; viewBasisValid[hand]=true;
     }
+    bool displayBasis(int hand, const HexMocapDisplayPose& pose,
+                      HexMocapVec3& up, HexMocapVec3& right) {
+        if (!wristXyEnabled) {
+            if (frontViewBasis(hand, pose, up, right)) {
+                viewUp[hand] = up;
+                viewRight[hand] = right;
+                viewBasisValid[hand] = true;
+                return true;
+            }
+        }
+        if (!viewBasisValid[hand]) return false;
+        up = viewUp[hand];
+        right = viewRight[hand];
+        return true;
+    }
 protected:
     void paintEvent(QPaintEvent*) override {
         // SDK 给出 Unity 世界位置。锁定时以实时掌面正对画面，解锁时保持捕获的观察轴以显示腕部运动。
@@ -242,8 +322,8 @@ protected:
         painter.fillRect(rect(), QColor(25, 29, 38));
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::white);
-        painter.drawText(16, 25, wristXyEnabled ? "实时骨骼 · 腕部 XY 已开启（F5/F6 切换，F8 正面重置）" :
-            "实时骨骼 · 腕部 XY 已锁定（F5/F6 切换，F8 正面重置）");
+        painter.drawText(16, 25, wristXyEnabled ? "腕部 XY 已开启 · F5/F6 切换 · F8 正面" :
+            "腕部 XY 已锁定 · F5/F6 切换 · F8 正面");
         for (int hand = 0; hand < 2; ++hand) {
             const auto& p = visiblePose(hand);
             const auto mask = p.tracked_mask ? p.tracked_mask : p.valid_mask;
@@ -256,19 +336,14 @@ protected:
                 : (streaming[hand] && !hasBaseline[hand] ? QStringLiteral("等待 R 快速校准") : QStringLiteral("待机姿态"));
             painter.drawText(QPointF(origin.x() - 60, 72), tracking);
             if (!mask) continue;
-            HexMocapVec3 up=viewUp[hand],right=viewRight[hand];
-            if(!wristXyEnabled) {
-                // 锁定腕部时始终让掌心朝向画面；仅改变预览投影，不改 SDK 骨骼数据。
-                if(frontViewBasis(hand,p,up,right)) {
-                    viewUp[hand]=up; viewRight[hand]=right; viewBasisValid[hand]=true;
-                } else if(!viewBasisValid[hand]) continue;
-            } else if(!viewBasisValid[hand]) continue;
+            HexMocapVec3 up{}, right{};
+            if (!displayBasis(hand, p, up, right)) continue;
+            const double scale = qMin(qMin(1300.0, height() * 3.0), width() * 2.30);
             auto project = [&](int i) {
                 const auto& v = p.world_position[i];
                 const auto& palm = p.world_position[0];
                 // 解锁后沿固定观察轴投影，保留腕部运动；锁定时使用当前掌面轴。
                 const auto offset=subtract(v,palm);
-                const double scale=qMin(1300.0,height()*3.0);
                 return QPointF(origin.x()+dot(offset,right)*scale,
                     origin.y()-dot(offset,up)*scale);
             };
@@ -301,7 +376,6 @@ int main(int argc, char** argv) {
         else if (option == "--csv" && i + 1 < argc) csv_path = argv[++i];
         else if (option == "--jsonl" && i + 1 < argc) jsonl_path = argv[++i];
         else if (option == "--wired") {
-#ifdef Q_OS_WIN
             if (initialConnection.wired || i + 2 >= argc) {
                 qWarning("--wired 需要两个不同的串口，顺序为左手、右手。");
                 return 1;
@@ -309,12 +383,8 @@ int main(int argc, char** argv) {
             initialConnection.wired = true;
             initialConnection.left = normalizedPort(QString::fromUtf8(argv[++i]));
             initialConnection.right = normalizedPort(QString::fromUtf8(argv[++i]));
-#else
-            qWarning("本发布包的有线双串口模式仅支持 Windows。");
-            return 1;
-#endif
         } else if (option == "--help" || option == "-h") {
-            qInfo("用法：qt_skeleton_viewer [接收器串口 | --wired 左手串口 右手串口（Windows）] "
+            qInfo("用法：qt_skeleton_viewer [接收器串口 | --wired 左手串口 右手串口] "
                   "[--profile 校准文件 | --no-profile] [--csv 输出文件] [--jsonl 输出文件|-]");
             return 0;
         } else if (!option.startsWith('-') && initialConnection.receiver.isEmpty()) {
@@ -404,9 +474,7 @@ int main(int argc, char** argv) {
     auto* connectionLayout = new QVBoxLayout(connectionGroup);
     auto* connectionMode = new QComboBox;
     connectionMode->addItem(QStringLiteral("无线（单接收器）"));
-#ifdef Q_OS_WIN
     connectionMode->addItem(QStringLiteral("有线（双串口）"));
-#endif
     connectionMode->setAccessibleName(QStringLiteral("连接方式"));
     connectionMode->setCurrentIndex(initialConnection.wired ? 1 : 0);
     connectionLayout->addWidget(connectionMode);
@@ -465,14 +533,9 @@ int main(int argc, char** argv) {
     calibrationLayout->addWidget(cancelR, 3, 0);
     calibrationLayout->addWidget(retryR, 3, 1);
     calibrationLayout->addWidget(angle_zero, 4, 0, 1, 2);
-#ifdef Q_OS_WIN
-    auto* assistBox = new QCheckBox(QStringLiteral("对指吸附"));
-    assistBox->setToolTip(QStringLiteral("对双手实时回放生效，本次运行内保留选择。"));
-    calibrationLayout->addWidget(assistBox, 5, 0, 1, 2);
     auto* recapture = new QPushButton(QStringLiteral("重新采集当前手指两姿态"));
     recapture->setEnabled(false);
-    calibrationLayout->addWidget(recapture, 6, 0, 1, 2);
-#endif
+    calibrationLayout->addWidget(recapture, 5, 0, 1, 2);
     controls->addWidget(calibrationGroup);
     auto* profileGroup = new QGroupBox(QStringLiteral("校准档案"));
     auto* profileLayout = new QVBoxLayout(profileGroup);
@@ -509,7 +572,32 @@ int main(int argc, char** argv) {
     right->addWidget(status);
     auto* splitter = new QSplitter(Qt::Vertical);
     auto* canvas = new SkeletonCanvas;
+#ifdef Q_OS_WIN
+    auto* views = new QSplitter(Qt::Horizontal);
+    auto* meshView = hex_qt_fbx_create(nullptr);
+    auto addView = [&](const QString& title, QWidget* view) {
+        auto* panel = new QGroupBox(title);
+        auto* panelLayout = new QVBoxLayout(panel);
+        panelLayout->setContentsMargins(6, 6, 6, 6);
+        panelLayout->addWidget(view);
+        views->addWidget(panel);
+    };
+    addView(QStringLiteral("SDK 骨骼线框"), canvas);
+    if (meshView) {
+        addView(QStringLiteral("FBX 手部模型"), meshView);
+    } else {
+        auto* unavailable = new QLabel(QStringLiteral("无法初始化 SDK 的 FBX 控件。"));
+        unavailable->setAlignment(Qt::AlignCenter);
+        addView(QStringLiteral("FBX 手部模型"), unavailable);
+    }
+    views->setChildrenCollapsible(false);
+    views->setStretchFactor(0, 1);
+    views->setStretchFactor(1, 1);
+    views->setSizes({440, 440});
+    splitter->addWidget(views);
+#else
     splitter->addWidget(canvas);
+#endif
     auto* outputTabs = new QTabWidget;
     outputTabs->setMinimumHeight(160);
     auto makeText = [] {
@@ -552,20 +640,24 @@ int main(int argc, char** argv) {
     auto notify = [&](const QString& message) {
         eventText->appendPlainText(QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + message);
     };
-#ifdef Q_OS_WIN
-    QObject::connect(assistBox, &QCheckBox::toggled, &window, [&](bool enabled) {
-        if (hex_mocap_set_opposition_assist_enabled(mocap, enabled ? 1 : 0)) {
-            oppositionAssist = enabled;
-        } else {
-            const QSignalBlocker block(assistBox);
-            assistBox->setChecked(oppositionAssist);
-            notify(QStringLiteral("对指吸附设置失败，请检查 SDK 会话。"));
-        }
-    });
-#endif
     bool usesUnityDefaults = !profile;
     int inputLayouts[2] = {11, 11};
     bool canvasDirty = true;
+    auto redrawViews = [&] {
+#ifdef Q_OS_WIN
+        if (meshView) {
+            for (int hand = 0; hand < 2; ++hand) {
+                const auto& pose = canvas->visiblePose(hand);
+                HexMocapVec3 up{}, right{};
+                if (canvas->displayBasis(hand, pose, up, right))
+                    hex_qt_fbx_set_pose_with_basis(meshView, hand, &pose, &up, &right);
+                else
+                    hex_qt_fbx_set_pose(meshView, hand, nullptr);
+            }
+        }
+#endif
+        canvas->update();
+    };
     auto refreshPreviews = [&] {
         canvas->resetViewBasis();
         for (int hand = 0; hand < 2; ++hand) {
@@ -578,8 +670,13 @@ int main(int argc, char** argv) {
             auto& preview = canvas->preview[hand];
             preview = {};
             preview.struct_size = sizeof(preview);
+#ifdef Q_OS_WIN
+            if (!usesUnityDefaults || !hex_qt_fbx_get_idle_pose(hand, &preview))
+                hex_mocap_get_display_pose(mocap, hand, &preview);
+#else
             if (usesUnityDefaults) applyUnityIdlePreview(hand, preview);
             else hex_mocap_get_display_pose(mocap, hand, &preview);
+#endif
             preview.tracked_mask = 0;
             canvas->pose[hand] = {};
         }
@@ -603,6 +700,21 @@ int main(int argc, char** argv) {
     bool sevenSaved = false;
     bool sevenFinished = false;
     bool sevenFailureNotified = false;
+#ifdef Q_OS_WIN
+    CtrlXFShortcut oppositionShortcut(window, [&] {
+        if (quickRMask || sevenActive) {
+            notify(QStringLiteral("校准期间无法切换对指吸附。"));
+            return;
+        }
+        const bool enabled = !oppositionAssist;
+        if (!hex_mocap_set_opposition_assist_enabled(mocap, enabled ? 1 : 0)) {
+            notify(QStringLiteral("对指吸附设置失败，请检查 SDK 会话。"));
+            return;
+        }
+        oppositionAssist = enabled;
+        notify(enabled ? QStringLiteral("双手对指吸附已开启。") : QStringLiteral("双手对指吸附已关闭。"));
+    });
+#endif
     uint32_t eventSequence = 0;
     const QStringList sevenTitles{QStringLiteral("平放校准"), QStringLiteral("四指伸直"),
         QStringLiteral("四指握拳"), QStringLiteral("拇指与食指"), QStringLiteral("拇指与中指"),
@@ -624,13 +736,11 @@ int main(int argc, char** argv) {
         if (size_t(preferredPort.size()) >= sizeof(portConfig.preferred_port_utf8))
             return HexPartnerHandle{};
         qstrncpy(portConfig.preferred_port_utf8, preferredPort.constData(), sizeof(portConfig.preferred_port_utf8));
-#ifdef Q_OS_WIN
         if (selection.wired) {
             const auto right = selection.right.toUtf8();
             return hex_partner_create_wired(target.glove, target.mocap, target.external,
                                             &portConfig, preferredPort.constData(), right.constData());
         }
-#endif
         return hex_partner_create(target.glove, target.mocap, target.external, &portConfig);
     };
     auto startConnection = [&](const ConnectionSelection& selection) {
@@ -703,10 +813,7 @@ int main(int argc, char** argv) {
         r->setEnabled(current.streaming_hand_mask && !calibrating);
         full->setEnabled(current.streaming_hand_mask && !calibrating);
         retryContact->setEnabled(sevenActive);
-#ifdef Q_OS_WIN
-        assistBox->setEnabled(!calibrating);
         if (!sevenActive) recapture->setEnabled(false);
-#endif
         cancelR->setEnabled(calibrating);
         retryR->setEnabled(current.streaming_hand_mask && !quickRMask);
         saveProfile->setEnabled(!noProfile && connected && !calibrating);
@@ -720,31 +827,17 @@ int main(int argc, char** argv) {
         hex_partner_get_status(partner,&current);
         const uint32_t mask=current.streaming_hand_mask & 3u;
         if (!mask) { notify(QStringLiteral("没有有效手套数据，无法开始七步校准")); return; }
-#ifdef Q_OS_WIN
         if (!hex_mocap_seven_step_begin_endpoints(mocap, int(mask))) {
-            notify(QStringLiteral("两姿态七步校准无法开始。请确认所选手持续输出标准 11 通道数据，且使用配套骨架映射。"));
+            notify(QStringLiteral("两姿态七步校准无法开始。请确认所选手持续输出 M7 或 M11 数据，并使用对应的骨架映射。"));
             return;
         }
-#else
-        if (!profile && !current.profile_loaded) {
-            notify(QStringLiteral("请先加载与当前佩戴匹配的 Unity 校准档案"));
-            return;
-        }
-        if (!hex_mocap_seven_step_begin_original_ui(mocap,int(mask))) {
-            notify(QStringLiteral("七步校准无法开始：检查数据、模型及其他校准流程")); return;
-        }
-#endif
         for(int h=0;h<2;++h) if(mask&(1u<<h)) {
             HexMocapContactQuality quality{}; quality.struct_size=sizeof(quality);
             bool compatible = hex_mocap_get_contact_quality(mocap,h,&quality) != 0;
-#ifdef Q_OS_WIN
             HexMocapContactEndpointStatus status{};
             status.struct_size = sizeof(status);
             compatible = compatible && quality.version == 17
                 && hex_mocap_get_contact_endpoint_status(mocap, h, &status) && status.version == 1;
-#else
-            compatible = compatible && quality.version == 11;
-#endif
             if (!compatible) {
                 hex_mocap_seven_step_cancel(mocap);
                 notify(QStringLiteral("校准状态版本不匹配，请使用本平台随包提供的库。"));
@@ -763,7 +856,12 @@ int main(int argc, char** argv) {
         HexPartnerStatus current{}; current.struct_size = sizeof(current);
         hex_partner_get_status(partner, &current);
         const uint32_t mask = current.streaming_hand_mask & 3u;
-        if (!mask || !hex_mocap_start_r_capture_remount(mocap, int(mask), quickRSeconds)) {
+#ifdef Q_OS_WIN
+        const bool started = hex_qt_fbx_start_quick_r(mocap, int(mask)) != 0;
+#else
+        const bool started = mask && hex_mocap_start_r_capture_remount(mocap, int(mask), 2.0f);
+#endif
+        if (!started) {
             finishQuickR(QStringLiteral("无法开始 R 快速校准，请等到手套输出有效数据后重试。"));
             return;
         }
@@ -800,7 +898,6 @@ int main(int argc, char** argv) {
             notify(QStringLiteral("已重试当前对指动作：%1").arg(handNames(state.hand_mask)));
         }
     });
-#ifdef Q_OS_WIN
     QObject::connect(recapture, &QPushButton::clicked, &window, [&] {
         HexMocapSevenStepState state{};
         state.struct_size = sizeof(state);
@@ -810,7 +907,6 @@ int main(int argc, char** argv) {
             notify(QStringLiteral("请重新采集当前手指的捏合与掐合姿态。"));
         }
     });
-#endif
     QObject::connect(saveProfile, &QPushButton::clicked, [&] {
         if (sevenActive || quickRMask) { notify(QStringLiteral("请等待校准完成后再保存")); return; }
         notify(hex_partner_profile_save(partner) ? "校准档案已保存" :
@@ -876,7 +972,7 @@ int main(int argc, char** argv) {
             for(int h=0;h<2;++h) canvas->captureViewBasis(h);
         }
         canvas->wristXyEnabled = enable;
-        canvas->update();
+        redrawViews();
         notify(enable ? QStringLiteral("腕部 XY 同步已开启") : QStringLiteral("腕部 XY 同步已锁定"));
     };
     auto* wristShortcutF5 = new QShortcut(QKeySequence(Qt::Key_F5), &window);
@@ -887,7 +983,7 @@ int main(int argc, char** argv) {
     QObject::connect(frontShortcutF8, &QShortcut::activated, [&] {
         canvas->resetViewBasis();
         for(int h=0;h<2;++h) canvas->captureViewBasis(h);
-        canvas->update();
+        redrawViews();
         notify(QStringLiteral("已按当前双手掌面重置正面视角（F8）"));
     });
     QObject::connect(angle_zero, &QPushButton::clicked, [&] {
@@ -923,7 +1019,7 @@ int main(int argc, char** argv) {
     QObject::connect(&renderTimer, &QTimer::timeout, &window, [&] {
         if (canvasDirty) {
             canvasDirty = false;
-            canvas->update();
+            redrawViews();
         }
     });
     QTimer timer;
@@ -1012,9 +1108,7 @@ int main(int argc, char** argv) {
             if (!hex_mocap_seven_step_get_state(mocap,&seven)) {
                 if (refreshCalibration) calibrationText->setText(QStringLiteral("无法读取七步校准状态，请检查 SDK 库"));
             } else {
-#ifdef Q_OS_WIN
                 recapture->setEnabled(seven.state == 4 && seven.step >= 4 && seven.step <= 7);
-#endif
                 if (refreshCalibration) {
                     const int step=qBound(1,int(seven.step),7);
                     QString prompt;
@@ -1022,16 +1116,11 @@ int main(int argc, char** argv) {
                     else if(step==2) prompt=QStringLiteral("四指伸直，拇指靠在手侧，保持不动。");
                     else if(step==3) prompt=QStringLiteral("四指握拳，拇指伸直并尽量向外张开，保持不动。");
                     else prompt=
-#ifdef Q_OS_WIN
                         QStringLiteral("拇指与%1先保持指腹捏合。看到已保存后，可松开，再保持指尖掐合。")
-#else
-                        QStringLiteral("拇指与%1保持接触，慢慢从指腹捏到指尖掐，再放松回捏。")
-#endif
                         .arg(QStringList{QStringLiteral("食指"),QStringLiteral("中指"),QStringLiteral("无名指"),QStringLiteral("小指")}[step-4]);
                     QStringList handProgress;
                     float total=0.f; int count=0;
                     for(int h=0;h<2;++h) if(seven.hand_mask&(1u<<h)) {
-#ifdef Q_OS_WIN
                         if (step >= 4) {
                             HexMocapContactEndpointStatus endpoint{};
                             endpoint.struct_size = sizeof(endpoint);
@@ -1051,14 +1140,9 @@ int main(int argc, char** argv) {
                             handProgress << QStringLiteral("%1：等待两姿态状态").arg(handNames(1u << h));
                             continue;
                         }
-#endif
-                        HexMocapContactCaptureStatus capture{}; capture.struct_size=sizeof(capture);
-                        const bool hasContact=step>=4 && hex_mocap_get_contact_capture_status(mocap,h,&capture);
-                        const float progress=hasContact?capture.progress:seven.progress;
+                        const float progress=seven.progress;
                         total+=progress; ++count;
-                        handProgress << QStringLiteral("%1：%2% %3").arg(h?QStringLiteral("右手"):QStringLiteral("左手"))
-                            .arg(progress*100.f,0,'f',0)
-                            .arg(hasContact?QStringLiteral("捏→掐采样 %1 帧").arg(capture.total_samples):QString());
+                        handProgress << QStringLiteral("%1：%2%").arg(handNames(1u << h)).arg(progress*100.f,0,'f',0);
                     }
                     const float progress=count?total/float(count):seven.progress;
                     const auto progressText = QStringLiteral("Unity 七步校准 · %1（%2/7）\n总进度：%3%\n%4\n\n%5\n\n状态：%6")
@@ -1146,7 +1230,11 @@ int main(int argc, char** argv) {
             }
             if (usesUnityDefaults && !quickRMask && !sevenActive && (current.fresh_hand_mask & bit) &&
                 (driver.layout == 7 || driver.layout == 11) && driver.layout != inputLayouts[hand] &&
+#ifdef Q_OS_WIN
+                hex_qt_fbx_set_input_layout(mocap, hand, driver.layout)) {
+#else
                 applyUnityInputLayout(mocap, hand, driver.layout)) {
+#endif
                 inputLayouts[hand] = driver.layout;
                 canvas->hasBaseline[hand] = false;
                 canvas->viewBasisValid[hand] = false;
@@ -1239,6 +1327,8 @@ int main(int argc, char** argv) {
     timer.start(5);
     renderTimer.setTimerType(Qt::PreciseTimer);
     renderTimer.start(renderIntervalMs);
+    redrawViews();
+    canvasDirty = false;
     window.setWindowTitle("HexacercleGlove");
     window.show();
     const int result = app.exec();

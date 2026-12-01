@@ -9,7 +9,7 @@ find_package(Qt6 6.5.3 EXACT REQUIRED COMPONENTS Widgets)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(sdk_library "${CMAKE_CURRENT_SOURCE_DIR}/../../接口文档/library")
-set(sdk_bin "${sdk_library}/windows-x64")
+set(sdk_bin "${sdk_library}/windows-x64-MSVC")
 
 add_executable(qt_fbx_embed main.cpp)
 target_compile_options(qt_fbx_embed PRIVATE /utf-8)

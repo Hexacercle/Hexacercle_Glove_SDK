@@ -1,6 +1,7 @@
 #include "hex_glove/hex_glove_api.h"
 #include "hex_glove/hex_mocap_api.h"
 #include "hex_glove/hex_hardware_info_api.h"
+#include "hex_glove/hex_pipeline_api.h"
 #include "../angle_output.h"
 #include <chrono>
 #include <cstdio>

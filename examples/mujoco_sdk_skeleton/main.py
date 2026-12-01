@@ -192,14 +192,11 @@ def main():
     parser.add_argument("--hand", choices=("left", "right", "both"), default="right")
     folder = Path(__file__).resolve().parent
     default_skeleton = folder / "xgf_skeleton.json"
-    default_profile = folder / "10030.hexprofile"
     parser.add_argument("--skeleton", type=Path,
                         default=default_skeleton if default_skeleton.is_file() else None,
                         help="21-node skeleton JSON; defaults to adjacent xgf_skeleton.json")
-    parser.add_argument("--profile", type=Path,
-                        default=default_profile if os.name != "nt" and default_profile.is_file() else None,
-                        help="optional calibration profile; Linux defaults to the bundled 10030.hexprofile")
-    parser.add_argument("--no-profile", action="store_true", help="ignore the adjacent default profile")
+    parser.add_argument("--profile", type=Path, help="optional calibration profile")
+    parser.add_argument("--no-profile", action="store_true", help="run without a calibration profile")
     parser.add_argument("--r", action="store_true", help="perform ordinary 2-second R even with a profile")
     parser.add_argument("--check", action="store_true", help="load SDK/configuration without serial port or viewer")
     parser.add_argument("--check-gl", action="store_true", help="test a GLFW OpenGL window without opening the glove")

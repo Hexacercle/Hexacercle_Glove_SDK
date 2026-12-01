@@ -12,14 +12,18 @@ static int64_t now_ms() {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "Usage: partner_workflow COM3|auto PROFILE_DIR [--r] [--hand left|right|both] [--seconds N]\n");
+    const bool wired = argc > 1 && std::strcmp(argv[1], "--wired") == 0;
+    const int first_option = wired ? 5 : 3;
+    if (argc < first_option) {
+        std::fprintf(stderr, "Usage: partner_workflow PORT|auto PROFILE_DIR [options]\n"
+                             "       partner_workflow --wired LEFT_PORT RIGHT_PORT PROFILE_DIR [options]\n"
+                             "Options: [--r] [--hand left|right|both] [--seconds N]\n");
         return 1;
     }
     int seconds = 30;
     bool request_r = false;
     uint32_t r_hand_mask = 3;
-    for (int i = 3; i < argc; ++i) {
+    for (int i = first_option; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--r")) request_r = true;
         else if (!std::strcmp(argv[i], "--hand") && i + 1 < argc) {
             const char* side = argv[++i];
@@ -33,16 +37,20 @@ int main(int argc, char** argv) {
     HexPartnerConfig config{};
     config.struct_size = sizeof(config);
     if (!hex_partner_config_init(&config)) return 2;
-    if (std::strcmp(argv[1], "auto")) {
+    if (!wired && std::strcmp(argv[1], "auto")) {
         config.auto_detect = 0;
         std::snprintf(config.preferred_port_utf8, sizeof(config.preferred_port_utf8), "%s", argv[1]);
     }
-    std::snprintf(config.profile_dir_utf8, sizeof(config.profile_dir_utf8), "%s", argv[2]);
+    std::snprintf(config.profile_dir_utf8, sizeof(config.profile_dir_utf8), "%s", argv[first_option - 1]);
 
     HexGloveHandle glove = hex_glove_create();
     HexMocapHandle mocap = glove ? hex_mocap_create(glove) : nullptr;
     HexExternalHandle snapshot = mocap ? hex_external_create(glove, mocap) : nullptr;
-    HexPartnerHandle partner = snapshot ? hex_partner_create(glove, mocap, snapshot, &config) : nullptr;
+    HexPartnerHandle partner = nullptr;
+    if (snapshot) {
+        partner = wired ? hex_partner_create_wired(glove, mocap, snapshot, &config, argv[2], argv[3])
+                        : hex_partner_create(glove, mocap, snapshot, &config);
+    }
     if (!partner) {
         std::fprintf(stderr, "Cannot initialize SDK workflow\n");
         if (snapshot) hex_external_destroy(snapshot);
@@ -72,7 +80,8 @@ int main(int argc, char** argv) {
         char receiver_id[7]{};
         if (tick % 20 == 0)
             std::fprintf(stderr, "phase=%u receiver_id=%s online=%u fresh=%u streaming=%u profile=%u left_code=%s right_code=%s\n",
-                status.phase, hex_glove_get_device_id(glove, receiver_id, sizeof(receiver_id)) ? receiver_id : "waiting",
+                status.phase, wired ? "wired" :
+                    (hex_glove_get_device_id(glove, receiver_id, sizeof(receiver_id)) ? receiver_id : "waiting"),
                 status.online_hand_mask, status.fresh_hand_mask,
                 status.streaming_hand_mask, status.profile_loaded,
                 status.device_code[0], status.device_code[1]);
