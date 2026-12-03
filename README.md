@@ -8,7 +8,7 @@ Hexacercle 数据手套 SDK，提供设备接入接口、预编译动态库、�
 
 触觉手套 SDK 提供以下开发版本：
 
-- **SDK**：[GitHub Release](https://github.com/zqr1227/fulai_tactile_sdk/releases/tag/v1.0.1)
+- **SDK**：https://fulai-sensing.github.io/glove
 
 可配合该仓库SDK使用。
 
