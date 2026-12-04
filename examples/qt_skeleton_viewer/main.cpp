@@ -231,15 +231,47 @@ QString handNames(uint32_t mask) {
     return QStringLiteral("无");
 }
 
-QString endpointPrompt(const HexMocapContactEndpointStatus& status) {
+// Q17 uses only the claw endpoint on M7. The mask bits refer to poses, not hands.
+bool endpointsCaptured(const HexMocapContactEndpointStatus& status, int layout) {
+    return status.completed_mask == (layout == 7 ? 2u : 3u);
+}
+
+int endpointPercent(const HexMocapContactEndpointStatus& status, int layout) {
+    if (endpointsCaptured(status, layout)) return 100;
+    // phase_progress also runs during preparation. Count only held poses here.
+    const float p = qBound(0.f, status.phase_progress, 1.f);
+    if (layout == 7)
+        return status.phase == HEX_MOCAP_ENDPOINT_CLAW ? qMin(99, int(100.f * p)) : 0;
+    if (status.completed_mask & 1u)
+        return status.phase == HEX_MOCAP_ENDPOINT_CLAW ? qMin(99, 50 + int(50.f * p)) : 50;
+    return status.phase == HEX_MOCAP_ENDPOINT_PINCH ? qMin(49, int(50.f * p)) : 0;
+}
+
+QString endpointPrompt(const HexMocapContactEndpointStatus& status, int layout) {
+    const bool clawOnly = layout == 7;
+    // A hand that reaches a bilateral gate first must not advance on its own.
+    if ((status.pending_mask & HEX_MOCAP_CAPTURE_WAIT_PARTNER)
+            && status.phase != HEX_MOCAP_ENDPOINT_FAILED
+            && status.phase != HEX_MOCAP_ENDPOINT_LITTLE_STANDARD) {
+        if (endpointsCaptured(status, layout))
+            return QStringLiteral("掐合已采集，等另一只手完成掐合");
+        return clawOnly ? QStringLiteral("无需捏合，等另一只手完成捏合后再掐合")
+                        : QStringLiteral("捏合已采集，等另一只手完成捏合后再掐合");
+    }
     switch (status.phase) {
-    case HEX_MOCAP_ENDPOINT_PREPARING: return QStringLiteral("准备指腹捏合");
-    case HEX_MOCAP_ENDPOINT_PINCH: return QStringLiteral("指腹轻贴并保持");
-    case HEX_MOCAP_ENDPOINT_CHANGE: return QStringLiteral("捏合已保存，可以松开并换成指尖掐合");
-    case HEX_MOCAP_ENDPOINT_CLAW: return QStringLiteral("指尖轻贴并保持");
+    case HEX_MOCAP_ENDPOINT_PREPARING:
+        return clawOnly ? QStringLiteral("准备指尖掐合") : QStringLiteral("准备指腹捏合");
+    case HEX_MOCAP_ENDPOINT_PINCH:
+        return clawOnly ? QStringLiteral("采集阶段与 M7 不符，请检查 SDK 库") : QStringLiteral("指腹捏合，轻贴并保持");
+    case HEX_MOCAP_ENDPOINT_CHANGE:
+        return clawOnly ? QStringLiteral("采集阶段与 M7 不符，请检查 SDK 库") : QStringLiteral("捏合已保存，可以松开并换成指尖掐合");
+    case HEX_MOCAP_ENDPOINT_CLAW: return QStringLiteral("指尖掐合，轻贴并保持");
     case HEX_MOCAP_ENDPOINT_READY:
-    case HEX_MOCAP_ENDPOINT_VALIDATING: return QStringLiteral("两姿态已采集，等待验证");
-    case HEX_MOCAP_ENDPOINT_LITTLE_STANDARD:
+    case HEX_MOCAP_ENDPOINT_VALIDATING:
+        if (!endpointsCaptured(status, layout)) return QStringLiteral("等待姿态采集结果");
+        return (clawOnly ? QStringLiteral("指尖掐合已采集") : QStringLiteral("捏合与掐合已采集"))
+            + (status.phase == HEX_MOCAP_ENDPOINT_READY ? QStringLiteral("，等待验证") : QStringLiteral("，正在验证"));
+    case HEX_MOCAP_ENDPOINT_LITTLE_STANDARD: return QStringLiteral("小指使用标准模型");
     case HEX_MOCAP_ENDPOINT_FAILED: return QStringLiteral("采集或验证暂停，请检查姿势后重试");
     default: return QStringLiteral("等待采集");
     }
@@ -460,7 +492,7 @@ int main(int argc, char** argv) {
     auto* reconnect = new QPushButton(QStringLiteral("连接手套"));
     auto* streamButton = new QPushButton(QStringLiteral("暂停数据流"));
     auto* r = new QPushButton(QStringLiteral("R 快速校准（2 秒）"));
-    auto* full = new QPushButton(QStringLiteral("开始双手七步校准"));
+    auto* full = new QPushButton(QStringLiteral("开始七步校准"));
     full->setObjectName("primary");
     auto* retryContact = new QPushButton(QStringLiteral("重试当前对指"));
     auto* cancelR = new QPushButton(QStringLiteral("取消标定"));
@@ -533,7 +565,7 @@ int main(int argc, char** argv) {
     calibrationLayout->addWidget(cancelR, 3, 0);
     calibrationLayout->addWidget(retryR, 3, 1);
     calibrationLayout->addWidget(angle_zero, 4, 0, 1, 2);
-    auto* recapture = new QPushButton(QStringLiteral("重新采集当前手指两姿态"));
+    auto* recapture = new QPushButton(QStringLiteral("重新采集当前手指"));
     recapture->setEnabled(false);
     calibrationLayout->addWidget(recapture, 5, 0, 1, 2);
     controls->addWidget(calibrationGroup);
@@ -549,7 +581,7 @@ int main(int argc, char** argv) {
     profileLayout->addWidget(saveProfile);
     profileLayout->addWidget(loadProfile);
     controls->addWidget(profileGroup);
-    auto* hint = new QLabel(QStringLiteral("七步校准由 SDK 自动推进双手：平放、伸直、握拳、拇指依次与四指捏→掐。F5/F6 与 Unity F6 一样切换腕部 XY 同步；F8 按当前双手掌面重置正面视角。真实校准请先加载 Unity 导出的模型配置。"));
+    auto* hint = new QLabel(QStringLiteral("七步校准先平放、伸直、握拳，再用拇指依次接触食指到小指。M7 只做指尖掐合。M11 先指腹捏合，再指尖掐合。请分别按每只手的提示操作。F5/F6 与 Unity F6 一样切换腕部 XY 同步。F8 按当前双手掌面重置正面视角。真实校准请先加载 Unity 导出的模型配置。"));
     hint->setWordWrap(true);
     hint->setStyleSheet("color: #606d7c; padding: 6px 2px;");
     controls->addWidget(hint);
@@ -642,6 +674,7 @@ int main(int argc, char** argv) {
     };
     bool usesUnityDefaults = !profile;
     int inputLayouts[2] = {11, 11};
+    int sevenLayouts[2] = {}; // Live layout at session start, independent of preview defaults.
     bool canvasDirty = true;
     auto redrawViews = [&] {
 #ifdef Q_OS_WIN
@@ -700,6 +733,28 @@ int main(int argc, char** argv) {
     bool sevenSaved = false;
     bool sevenFinished = false;
     bool sevenFailureNotified = false;
+    QString profileSaveResult;
+    auto saveBoundProfile = [&] {
+        uint32_t size = 0;
+        QString path;
+        if (hex_partner_profile_path(partner, nullptr, 0, &size) && size > 1 && size <= 65536) {
+            QByteArray utf8(int(size), '\0');
+            if (hex_partner_profile_path(partner, utf8.data(), size, &size))
+                path = QString::fromUtf8(utf8.constData());
+        }
+        const bool hadFull = !path.isEmpty() && QFileInfo(path).exists();
+        const bool saved = hex_partner_profile_save(partner) != 0;
+        if (saved) {
+            profileSaveResult = QStringLiteral("完整档案和同名 .board.hxb 板端包已保存。");
+        } else if (!path.isEmpty() && !hadFull && QFileInfo(path).isFile()) {
+            profileSaveResult = QStringLiteral("未完成成对保存。检测到新完整档案，请保留并验证该文件，再重建板端包。");
+        } else {
+            profileSaveResult = QStringLiteral("未完成成对保存。请检查端口绑定、目录写权限及板端包大小。已有文件可能仍是旧版。");
+        }
+        if (!path.isEmpty()) profileSaveResult += QStringLiteral("\n完整档案路径 %1").arg(path);
+        if (sevenFinished) sevenSaved = saved;
+        return saved;
+    };
 #ifdef Q_OS_WIN
     CtrlXFShortcut oppositionShortcut(window, [&] {
         if (quickRMask || sevenActive) {
@@ -827,8 +882,18 @@ int main(int argc, char** argv) {
         hex_partner_get_status(partner,&current);
         const uint32_t mask=current.streaming_hand_mask & 3u;
         if (!mask) { notify(QStringLiteral("没有有效手套数据，无法开始七步校准")); return; }
+        for (int h=0; h<2; ++h) if (mask & (1u << h)) {
+            HexMocapHandDriverState driver{};
+            driver.struct_size = sizeof(driver);
+            if (!hex_mocap_get_hand_driver_state(mocap, h, &driver) ||
+                (driver.layout != 7 && driver.layout != 11)) {
+                notify(QStringLiteral("尚未识别%1布局，请确认数据正常后重试。").arg(handNames(1u << h)));
+                return;
+            }
+            sevenLayouts[h] = driver.layout;
+        }
         if (!hex_mocap_seven_step_begin_endpoints(mocap, int(mask))) {
-            notify(QStringLiteral("两姿态七步校准无法开始。请确认所选手持续输出 M7 或 M11 数据，并使用对应的骨架映射。"));
+            notify(QStringLiteral("七步校准无法开始。请确认所选手持续输出 M7 或 M11 数据，并使用对应的骨架映射。"));
             return;
         }
         for(int h=0;h<2;++h) if(mask&(1u<<h)) {
@@ -904,13 +969,13 @@ int main(int argc, char** argv) {
         if (sevenActive && hex_mocap_seven_step_get_state(mocap, &state)
             && hex_mocap_contact_recapture(mocap, int(state.hand_mask))) {
             sevenFailureNotified = false;
-            notify(QStringLiteral("请重新采集当前手指的捏合与掐合姿态。"));
+            notify(QStringLiteral("请按每只手的提示重新采集当前手指。"));
         }
     });
     QObject::connect(saveProfile, &QPushButton::clicked, [&] {
         if (sevenActive || quickRMask) { notify(QStringLiteral("请等待校准完成后再保存")); return; }
-        notify(hex_partner_profile_save(partner) ? "校准档案已保存" :
-            errorName(HEX_PARTNER_PROFILE_SAVE_FAILED));
+        saveBoundProfile();
+        notify(profileSaveResult);
     });
     QObject::connect(loadProfile, &QPushButton::clicked, [&] {
         if (sevenActive || quickRMask) { notify(QStringLiteral("请先完成或取消校准，再加载档案")); return; }
@@ -1074,10 +1139,9 @@ int main(int argc, char** argv) {
                 angle_text->setPlainText(QStringLiteral("佩戴零位已更新。查看实时角度前，请伸直手指并点击「角度归零」。"));
                 if (noProfile) {
                     finishQuickR(QStringLiteral("R 快速校准完成，新的手掌和手指零位已在本次会话生效。"));
-                } else if (hex_partner_profile_save(partner)) {
-                    finishQuickR(QStringLiteral("R 快速校准完成，手掌和手指的佩戴零位已更新并保存到当前串口档案。"));
                 } else {
-                    finishQuickR(QStringLiteral("R 快速校准完成，佩戴零位已更新。自动保存失败，可手动保存档案。"));
+                    saveBoundProfile();
+                    finishQuickR(QStringLiteral("R 快速校准完成，佩戴零位已在本次会话生效。") + profileSaveResult);
                 }
             } else if (capture.state != HEX_MOCAP_R_SAMPLING || now >= quickRDeadline) {
                 cancelQuickR(QStringLiteral("R 快速校准未完成。请检查手套连接，平放手掌后重试。"));
@@ -1115,48 +1179,48 @@ int main(int argc, char** argv) {
                     if(step==1) prompt=QStringLiteral("%1手肘放于桌面，五指自然放松伸直并保持不动。").arg(handNames(seven.hand_mask));
                     else if(step==2) prompt=QStringLiteral("四指伸直，拇指靠在手侧，保持不动。");
                     else if(step==3) prompt=QStringLiteral("四指握拳，拇指伸直并尽量向外张开，保持不动。");
-                    else prompt=
-                        QStringLiteral("拇指与%1先保持指腹捏合。看到已保存后，可松开，再保持指尖掐合。")
-                        .arg(QStringList{QStringLiteral("食指"),QStringLiteral("中指"),QStringLiteral("无名指"),QStringLiteral("小指")}[step-4]);
+                    else prompt=QStringLiteral("请按各手提示操作。等另一只手时无需重试。所有参与的手采集完成后，SDK 会验证并自动推进。");
                     QStringList handProgress;
                     float total=0.f; int count=0;
                     for(int h=0;h<2;++h) if(seven.hand_mask&(1u<<h)) {
                         if (step >= 4) {
                             HexMocapContactEndpointStatus endpoint{};
                             endpoint.struct_size = sizeof(endpoint);
-                            if (hex_mocap_get_contact_endpoint_status(mocap, h, &endpoint)) {
-                                const float p = qBound(0.f, endpoint.phase_progress, 1.f);
-                                float progress = (endpoint.completed_mask & 1u) ? 0.5f : 0.f;
-                                if ((endpoint.completed_mask & 3u) == 3u) progress = 1.f;
-                                else if (endpoint.phase == HEX_MOCAP_ENDPOINT_PINCH) progress = 0.5f * p;
-                                else if (endpoint.phase == HEX_MOCAP_ENDPOINT_CLAW) progress = 0.5f + 0.5f * p;
-                                total += progress;
-                                ++count;
-                                handProgress << QStringLiteral("%1：%2（%3%）").arg(handNames(1u << h))
-                                    .arg(endpointPrompt(endpoint)).arg(progress * 100.f, 0, 'f', 0);
-                                continue;
-                            }
                             ++count;
-                            handProgress << QStringLiteral("%1：等待两姿态状态").arg(handNames(1u << h));
+                            const int handLayout = sevenLayouts[h];
+                            const QString label = QStringLiteral("%1 M%2").arg(handNames(1u << h)).arg(handLayout);
+                            if (seven.state == 2) {
+                                total += 100.f;
+                                handProgress << label + QStringLiteral(" · 校准完成");
+                            } else if (hex_mocap_get_contact_endpoint_status(mocap, h, &endpoint)
+                                       && endpoint.finger == step-4) {
+                                const int percent = endpointPercent(endpoint, handLayout);
+                                total += percent;
+                                handProgress << QStringLiteral("%1 · %2（%3%）")
+                                    .arg(label).arg(endpointPrompt(endpoint, handLayout)).arg(percent);
+                            } else {
+                                handProgress << label + QStringLiteral(" · 等待当前手指状态");
+                            }
                             continue;
                         }
-                        const float progress=seven.progress;
-                        total+=progress; ++count;
-                        handProgress << QStringLiteral("%1：%2%").arg(handNames(1u << h)).arg(progress*100.f,0,'f',0);
+                        total+=100.f*qBound(0.f,seven.progress,1.f); ++count;
+                        handProgress << QStringLiteral("%1 M%2").arg(handNames(1u << h)).arg(sevenLayouts[h]);
                     }
-                    const float progress=count?total/float(count):seven.progress;
-                    const auto progressText = QStringLiteral("Unity 七步校准 · %1（%2/7）\n总进度：%3%\n%4\n\n%5\n\n状态：%6")
-                        .arg(sevenTitles[step-1]).arg(step).arg(progress*100.f,0,'f',0)
+                    const int percent = count ? int(total/count) : 0;
+                    const auto progressText = QStringLiteral("七步校准 · %1（%2/7）\n本步采集进度 %3%\n%4\n\n%5\n\n%6")
+                        .arg(sevenTitles[step-1]).arg(step).arg(percent)
                         .arg(handProgress.join("\n")).arg(prompt)
-                        .arg(seven.state==2?QStringLiteral("完成"):seven.state==4?QStringLiteral("采样不足，请重新校准"):QStringLiteral("自动采集中"));
+                        .arg(seven.state==2?QStringLiteral("完成"):seven.state==4?QStringLiteral("采集或验证暂停，请检查姿势后重试"):QStringLiteral("校准进行中"));
                     if (calibrationText->text() != progressText) calibrationText->setText(progressText);
                 }
                 if(seven.state==2) {
                     sevenActive=false;
                     sevenFinished=true;
                     if(noProfile) notify(QStringLiteral("七步校准完成，本次会话已生效。"));
-                    else if(!sevenSaved){sevenSaved=hex_partner_profile_save(partner)!=0;
-                        notify(sevenSaved?QStringLiteral("七步校准完成，配置已自动保存"):QStringLiteral("七步校准完成，但配置保存失败，请手动保存"));}
+                    else if (!sevenSaved) {
+                        saveBoundProfile();
+                        notify(QStringLiteral("七步校准完成。") + profileSaveResult);
+                    }
                 } else if(seven.state==4 && !sevenFailureNotified) {
                     sevenFailureNotified=true;
                     notify(QStringLiteral("七步校准失败或采样不足，请重新校准"));
@@ -1164,8 +1228,7 @@ int main(int argc, char** argv) {
             }
         } else if(sevenFinished && refreshCalibration) {
             const auto completion = noProfile ? QStringLiteral("七步校准已完成，本次会话已生效。")
-                : sevenSaved ? QStringLiteral("七步校准已完成，当前配置已保存。")
-                : QStringLiteral("Unity 七步校准已完成，但配置保存失败，请点击左侧保存校准档案。");
+                : QStringLiteral("七步校准已完成，本次会话已生效。\n") + profileSaveResult;
             if (calibrationText->text() != completion) calibrationText->setText(completion);
         }
         HexPartnerEvent event{}; event.struct_size = sizeof(event);

@@ -119,6 +119,15 @@ def bind(lib, name, result, *args):
     return fn
 
 
+def open_failure(lib, glove, port):
+    stage, code = C.c_uint32(), C.c_uint32()
+    query = bind(lib, "hex_glove_get_last_open_error", C.c_int, C.c_void_p,
+                 C.POINTER(C.c_uint32), C.POINTER(C.c_uint32))
+    if query(glove, C.byref(stage), C.byref(code)):
+        return f"port={port} port_error_stage={stage.value} platform_error_code={code.value}"
+    return f"port={port} hex_glove_get_last_open_error returned 0"
+
+
 def main():
     """按连接、加载校准、R、逐帧读取、导出、断开的顺序运行示例。"""
     p = argparse.ArgumentParser()
@@ -189,7 +198,7 @@ def main():
             # profile 保存骨架与校准，先加载再打开串口/开始逐帧求解。
             raise RuntimeError("Cannot load profile: " + args.profile)
         if not start(glove, args.port.encode("utf-8")):
-            raise RuntimeError("Cannot open " + args.port)
+            raise RuntimeError("hex_glove_start returned 0: " + open_failure(lib, glove, args.port))
         for hand in (range(2) if not args.profile else ()):
             # 没有 profile 时用合成骨架验证数据链路；不能代表真实手型。
             model = Model()

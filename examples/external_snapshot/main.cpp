@@ -1,4 +1,5 @@
 #include "hex_glove/hex_external_api.h"
+#include "../open_error.h"
 #include "hex_glove/hex_hardware_info_api.h"
 #include <chrono>
 #include <cstdio>
@@ -65,7 +66,12 @@ int main(int argc, char** argv) {
                 hex_mocap_set_skeleton_definition(mocap, h, &model);
         }
     }
-    if (!hex_external_start(external, argv[1])) { print_error(external); result = 6; goto cleanup; }
+    if (!hex_external_start(external, argv[1])) {
+        std::fprintf(stderr, "hex_external_start returned 0\n");
+        print_error(external);
+        print_open_error(glove, argv[1]);
+        result = 6; goto cleanup;
+    }
     // SDK 启动时已请求接收器 ID；等回复后再发信道查询。
     std::fprintf(stderr, "Hold fingers straight and neutral until angle calibration finishes.\n");
     {

@@ -4,9 +4,13 @@
 
 1. 应用提供同一主机单调时钟的毫秒值，调用 `hex_partner_connect` 后定时调用 `hex_partner_tick`。
 2. 通过 `hex_partner_get_status`、`hex_partner_get_event` 和 `hex_partner_get_timing` 观察连接及数据流。按手检查 `fresh_hand_mask` 与 `last_fresh_ms`。底层打开失败可查看 `port_error_stage` 和 `platform_error_code`。Windows 的 `COM` 口、Linux 的设备文件权限和端口占用均由宿主处理。
-3. 通过 `hex_partner_calibration_begin` 启动工作流，轮询 `hex_partner_get_calibration` 读取进度和结果。需要原生两姿态七步端点校准的应用可参考 [SDK 快照接入](EXTERNAL_INTEGRATION.zh-CN.md) 和 `hex_mocap_api.h` 中的 `hex_mocap_seven_step_begin_endpoints` 系列。
+3. 通过 `hex_partner_calibration_begin` 启动工作流，轮询 `hex_partner_get_calibration` 读取进度和结果。需要[按手套型号进行 Q17 七步校准](Q17.zh-CN.md)的应用可参考 [SDK 快照接入](EXTERNAL_INTEGRATION.zh-CN.md) 和 `hex_mocap_api.h` 中的 `hex_mocap_seven_step_begin_endpoints` 系列。
 4. 使用 `hex_partner_profile_path` 查询当前自动选择的 `.hexprofile`。自动档案按连接端口绑定。移动接收器后，可显式加载已备份的匹配档案。档案加载后核对模型、左右手和实际佩戴。
 5. 断开调用 `hex_partner_disconnect`。先释放 partner，再释放所借用的 external、mocap 和 glove。partner 管理期间通过 partner 接口控制连接和更新。
+
+连接等待期间要区分 `phase`（连接阶段）、`operation_state`（最近事务结果）和 `fresh_hand_mask`（本轮新帧）。例如 `tick=1, phase=7` 表示本轮已处理完连接失败。先记录 `operation_error`、`port_error_stage` 和 `platform_error_code`，再决定是否重新连接。完整对照见[返回值与状态码速查](STATUS_CODES.zh-CN.md)，复现步骤见[客户自检与故障定位](DEBUGGING.zh-CN.md)。
+
+保存与恢复的两个文件、回退顺序和失败结果见[校准档案、板载包与 Q17 点表](PROFILE_FILES.zh-CN.md)。
 
 ## 双有线串口
 

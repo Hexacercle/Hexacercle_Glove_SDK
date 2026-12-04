@@ -3,6 +3,7 @@
 #include "hex_glove/hex_hardware_info_api.h"
 #include "hex_glove/hex_pipeline_api.h"
 #include "../angle_output.h"
+#include "../open_error.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -38,7 +39,8 @@ int main(int argc, char** argv) {
     }
     if (!hex_glove_start(glove, argv[1])) {
         // start 打开串口；正常断开时用 abort，而不是设备关机命令。
-        std::fprintf(stderr, "Cannot open glove on %s\n", argv[1]);
+        std::fprintf(stderr, "hex_glove_start returned 0\n");
+        print_open_error(glove, argv[1]);
         hex_mocap_destroy(mocap); hex_glove_destroy(glove); return 5;
     }
     // Synthetic geometry is for a visible diagnostic skeleton. Production

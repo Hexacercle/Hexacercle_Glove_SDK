@@ -1,0 +1,6 @@
+XZ Embedded v2024-12-30, commit ae63ae3a36ed01724674e8f3d750dc47bf125410.
+https://github.com/tukaani-project/xz-embedded
+
+The files retained here are the upstream userspace configuration, C decoder,
+SHA-256 implementation, headers, authors and 0BSD license. No external
+runtime or installation is required. Only XZ single-call decoding is enabled.

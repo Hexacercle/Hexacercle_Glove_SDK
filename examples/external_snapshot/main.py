@@ -3,14 +3,15 @@ import argparse
 import ctypes as C
 import csv
 import json
-import os
+import platform
 import sys
 import time
 from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from python_quickstart.main import Pose, Device, Model, RInfo, ANGLE_FIELDS, bind
+from python_quickstart.main import Pose, Device, Model, RInfo, ANGLE_FIELDS, bind, open_failure
+from sdk_doctor.main import locate, open_error
 
 
 class AbiInfo(C.Structure):
@@ -44,18 +45,46 @@ class ErrorInfo(C.Structure):
                 ("message_utf8", C.c_char * 128)]
 
 
+def skeleton_record(frame, hand):
+    """取本轮有新数据、手掌与15个活动节点都有跟踪的显示骨架。"""
+    if not (frame.fresh_hand_mask & (1 << hand)):
+        return None
+    pose = frame.pose[hand]
+    all_slots = (1 << 21) - 1
+    # 4、8、12、16、20 是随指链移动的固定指尖。
+    moving_slots = all_slots ^ sum(1 << tip for tip in range(4, 21, 4))
+    if (pose.valid_mask & all_slots) != all_slots or (pose.tracked_mask & moving_slots) != moving_slots:
+        return None
+    return {
+        "hand": hand, "timestamp_ms": pose.timestamp_ms, "frame_sequence": pose.frame_sequence,
+        "update_index": frame.update_index, "valid_mask": pose.valid_mask,
+        "tracked_mask": pose.tracked_mask,
+        "local_rotation": [[q.x, q.y, q.z, q.w] for q in pose.local_rotation],
+        "world_rotation": [[q.x, q.y, q.z, q.w] for q in pose.world_rotation],
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("port", help="COM3 或 /dev/ttyUSB0")
-    p.add_argument("--lib", default=os.environ.get("HEX_GLOVE_LIBRARY",
-                   "HexaCercleGlove.dll" if os.name == "nt" else "libHexaCercleGlove.so"))
-    p.add_argument("--profile", help="已保存的 .hexprofile")
+    p.add_argument("port", nargs="?", help="接收器串口 COM3 或 /dev/ttyUSB0")
+    p.add_argument("--wired", nargs=2, metavar=("LEFT", "RIGHT"), help="双有线串口，依次左手、右手")
+    p.add_argument("--lib", help="动态库路径，默认从 SDK 目录查找")
+    p.add_argument("--profile", help="与当前手套匹配的 .hexprofile 或 .board.hxb")
+    p.add_argument("--pose-dir", type=Path,
+                   help="在新目录保存每手最后一帧有效骨骼四元数 JSON。默认使用 SDK 骨架，可用 --profile 加载校准档案")
     p.add_argument("--r", action="store_true", help="加载 profile 后仍执行普通 R")
     p.add_argument("--csv", help="输出逐帧角度 CSV")
     p.add_argument("--jsonl", help="输出 JSON Lines；- 表示 stdout 实时流")
     p.add_argument("--ticks", type=int, default=300)
     a = p.parse_args()
-    lib = C.CDLL(a.lib)
+    if bool(a.port) == bool(a.wired) or a.ticks <= 0:
+        p.error("请选择单接收器串口或 --wired LEFT RIGHT，--ticks 必须为正数")
+    if a.pose_dir and a.pose_dir.exists():
+        p.error("--pose-dir 需要一个尚未创建的目录")
+    path = locate(a, {"pointer_bits": C.sizeof(C.c_void_p) * 8,
+                      "system": platform.system(), "machine": platform.machine()})
+    lib = C.CDLL(str(path))
+    print(f"library={path}", file=sys.stderr)
     H = C.c_void_p
     glove_create = bind(lib, "hex_glove_create", H)
     glove_abort = bind(lib, "hex_glove_abort", None, H)
@@ -113,19 +142,29 @@ def main():
             if not external_profile(external, a.profile.encode("utf-8")):
                 fail(external, "profile load")
         else:
-            # 没有 profile 时，只创建演示骨架；不能代表实际校准效果。
-            for hand in (0, 1):
+            # 无档案时统一使用 SDK 初始化的显示骨架。导出选项不改变当前绑定姿态。
+            for hand, side in enumerate(("L", "R")):
                 model = Model()
                 model.struct_size = C.sizeof(model)
-                if model_init(C.byref(model), hand):
-                    model_set(mocap, hand, C.byref(model))
-        if not external_start(external, a.port.encode("utf-8")):
-            fail(external, "serial start")
+                if not model_init(C.byref(model), hand):
+                    raise RuntimeError(f"{side} 骨架初始化失败")
+                if not model_set(mocap, hand, C.byref(model)):
+                    raise RuntimeError(f"{side} 骨架配置失败")
+        if a.wired:
+            start = bind(lib, "hex_glove_start_wired", C.c_int, H, C.c_char_p, C.c_char_p)
+            bind(lib, "hex_glove_get_last_wired_open_error", C.c_int, H, C.POINTER(C.c_int),
+                 C.POINTER(C.c_uint32), C.POINTER(C.c_uint32))
+            if not start(glove, *(port.encode("utf-8") for port in a.wired)):
+                raise RuntimeError(f"hex_glove_start_wired: {open_error(lib, glove, True)}")
+        elif not external_start(external, a.port.encode("utf-8")):
+            fail(external, "hex_external_start returned 0, " + open_failure(lib, glove, a.port))
         # SDK 启动时先请求接收器 ID；信道查询等 ID 回复或超时。
-        route_requested = False
+        route_requested = bool(a.wired)
         calibrated = 0
         r_started = False
-        shown_device_id = False
+        shown_device_id = bool(a.wired)
+        latest_pose = {}
+        need_angles = not a.pose_dir or a.csv or a.jsonl
         with ExitStack() as files:
             csv_file = files.enter_context(open(a.csv, "w", newline="", encoding="utf-8")) if a.csv else None
             writer = csv.writer(csv_file) if csv_file else None
@@ -161,7 +200,13 @@ def main():
                 r.struct_size = C.sizeof(r)
                 r_info(mocap, C.byref(r))
                 need_zero = frame.tracked_hand_mask & frame.fresh_hand_mask & ~calibrated
-                if ((a.profile and not a.r) or r.state == 2) and need_zero:
+                ready = (a.profile and not a.r) or r.state == 2
+                if ready and a.pose_dir:
+                    for hand in (0, 1):
+                        record = skeleton_record(frame, hand)
+                        if record is not None:
+                            latest_pose[hand] = record
+                if ready and need_angles and need_zero:
                     # R 是传感器零位；这里再做关节角的伸直中立零位。
                     if external_zero(external, need_zero):
                         calibrated |= need_zero
@@ -173,7 +218,9 @@ def main():
                     glove_diag(glove, C.byref(diag))
                     print(f"status=0x{mocap_status(mocap):x} online={online} "
                           f"fresh={frame.fresh_hand_mask} tracked={frame.tracked_hand_mask} "
-                          f"rx_frames={diag.frames} checksum={diag.checksum_mismatches}", file=sys.stderr)
+                          f"rx_frames={diag.frames} checksum={diag.checksum_mismatches} "
+                          f"R={r.state} nodes_L=0x{frame.pose[0].tracked_mask:x} "
+                          f"nodes_R=0x{frame.pose[1].tracked_mask:x}", file=sys.stderr)
                 utc_ms = time.time_ns() // 1_000_000
                 for hand in (0, 1):
                     bit = 1 << hand
@@ -192,6 +239,17 @@ def main():
                         json_file.write(json.dumps(row, ensure_ascii=False) + "\n")
                         json_file.flush()
                 time.sleep(0.1)
+        if a.pose_dir:
+            if not latest_pose:
+                raise SystemExit("没有可导出的新骨架。检查 fresh、R、nodes_L、nodes_R 和模型配置。")
+            a.pose_dir.mkdir(parents=True)
+            for hand, side in enumerate(("left", "right")):
+                if hand not in latest_pose:
+                    print(f"{side} 无完整跟踪帧", file=sys.stderr)
+                    continue
+                output = a.pose_dir / (side + ".json")
+                output.write_text(json.dumps(latest_pose[hand], indent=2, allow_nan=False), encoding="utf-8")
+                print(f"{side} 已导出 {output}", file=sys.stderr)
     finally:
         if external:
             external_destroy(external)

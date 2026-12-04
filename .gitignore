@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.hexprofile
+*.hxb
+*.sdk-saving/
+*.log
+/poses/
+/build/
+*.urdf
+/接口文档/URDF/
+Hex_hand_description*.zip

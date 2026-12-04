@@ -3,7 +3,9 @@
 本手册与 [对外 API 说明](EXTERNAL_API.zh-CN.md) 配套，按交付头文件列出接入所需函数的**完整 C 签名、每个参数、返回值与调用条件**。具体结构体字段和 21 节点顺序以随包 `library/include/hex_glove/` 中的头文件为准。库中还有内部函数，本手册只覆盖对外接入接口。
 
 > **阅读顺序**：[文档入口](README.zh-CN.md) → [接入指南](EXTERNAL_INTEGRATION.zh-CN.md) → 本页参数与返回值。  
-12.01 多平台库共用 `library/include` 中的声明。调用前可用 `hex_mocap_get_abi_info` 核对其列出的结构大小。
+12.04 R3 多平台库共用 `library/include` 中的声明。局部与世界四元数及实时跟踪判定见[21 节点示例](12.04说明文档.md)。调用前可用 `hex_mocap_get_abi_info` 核对其列出的结构大小。
+
+遇到非预期返回值，先查[返回值与状态码速查](STATUS_CODES.zh-CN.md)。需要在客户机器复现时，见[客户自检与故障定位](DEBUGGING.zh-CN.md)。
 
 ## 本页目录
 
@@ -19,9 +21,9 @@
 | `handle` / `glove` / `mocap` / `external` | 由对应 `create` 返回的非空句柄。`partner` 借用已有句柄，不负责销毁它们。 |
 | `hand` | `0` 左手，`1` 右手。 |
 | `hand_mask` | 位 0 左手=`1`，位 1 右手=`2`，双手=`3`。双手 R 在同一次采集中完成。 |
-| `port_utf8` / `path_utf8` | 以 `\0` 结尾的 UTF-8 字符串。Windows 端口如 `COM3`，Linux 如 `/dev/ttyUSB0`；档案路径为 `.hexprofile`。 |
-| `struct_size` | 调用带此字段的输出结构前先清零，再设为 `sizeof(该结构)`；不要使用 `#pragma pack(1)`。初始化函数也要求有效结构体指针。 |
-| 返回 `int` | 除特别说明，`1` 成功，`0` 失败。成功读取结构体也不等于当前有有效手或新帧，须检查有效位。 |
+| `port_utf8` / `path_utf8` | 以 `\0` 结尾的 UTF-8 字符串。Windows 端口如 `COM3`，Linux 如 `/dev/ttyUSB0`；写完整档时使用 `.hexprofile`，加载时还支持有效的 `.hxb`。 |
+| `struct_size` | 调用带此字段的输出结构前先清零，再设为 `sizeof(该结构)`；不要使用 `#pragma pack(1)`。部分结构还须按函数约定设置版本。例如 R 诊断要求输入 `version=1`。 |
+| 返回 `int` | 除特别说明，`1` 成功，`0` 失败。成功复制结构后仍须检查有效位。事件读取返回 2 表示暂无新事件；掩码、字节数和状态字均按各函数自己的规则判断。 |
 | 时间 | `monotonic_ms`、`host_timestamp_ms` 和骨骼 `timestamp_ms` 是主机单调时钟毫秒；`utc_ms` 是调用方提供的 Unix UTC 毫秒。 |
 | 线程 | 同一套句柄的配置、更新、读取、销毁由一个应用线程串行调用。 |
 
@@ -70,6 +72,10 @@ if (hex_glove_get_device_id(glove, id, sizeof(id))) {
 ```
 
 **失败处理**：该接口的 `0` 不是“设备无 ID”的最终结论。持续等待时可调用 `hex_glove_request_device_id(glove)` 重发指令，继续轮询；重发返回 `1` 只说明写入成功。断开和重连会清空旧 ID。
+
+### 按左右手读取逻辑来源编号
+
+包含 `hex_glove/hex_glove_source_id.h`，调用 `int hex_glove_get_logical_source_id(HexGloveHandle glove, int hand, char* output, uint32_t capacity)`。左右手分别传 0、1，缓冲区至少 9 字节。仅返回 1 时读取结果，格式如 `001205-L`。返回 0 表示 ID 暂不可用，−1 参数不合法，−2 缓冲区太小，−3 当前检测到双有线端口。换接收器后重新读取，并核对手的新帧位。详见[设备逻辑编号与示例](SOURCE_ID.zh-CN.md)。
 
 ### 推进自动连接：`hex_partner_connect` 与 `hex_partner_tick`
 
@@ -126,9 +132,9 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | --- | --- | --- | --- |
 | `handle` | `HexMocapHandle` | 是 | 当前骨骼会话。 |
 | `hand_mask` | `int` | 是 | `1` 左、`2` 右、`3` 双手；`3` 要求两手同时有有效数据。 |
-| `seconds` | `float` | 是 | R 采样时长，单位秒；例如 `1.0f`。 |
+| `seconds` | `float` | 是 | R 采样时长，单位秒；取有限值 `0.05f` 至 `10.0f`（含端点），例如 `1.0f`。 |
 
-**返回值**：`1` 采集已启动；`0` 未能启动。**示例**：`hex_mocap_start_r_capture(mocap, 3, 1.0f);` 后持续调用选定更新路径，轮询 `hex_mocap_get_r_capture_info` 的 `state/progress`。**失败处理**：确认所选手在线且有新帧，双手模式须两手同时满足。R 完成后在伸直中立位调用几何角度零位校准，二者不是同一步。
+**返回值**：`1` 采集已启动；`0` 未能启动。**示例**：`hex_mocap_start_r_capture(mocap, 3, 1.0f);` 后持续调用选定更新路径，轮询 `hex_mocap_get_r_capture_info` 的 `state/progress`。**失败处理**：先查 `hex_mocap_get_r_capture_info`。若已在采样，重复启动会返回 0，保留原尝试。否则用 `hex_mocap_get_r_capture_diagnostic` 读取失败阶段、原因、手侧和样本数。R 完成后在伸直中立位调用几何角度零位校准，二者不是同一步。
 
 ### 错误与结果从哪里读取
 
@@ -139,40 +145,40 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | 统一快照 | `hex_external_get_last_error` 的 `HexExternalErrorInfo.code/message_utf8` | 仅覆盖 `hex_external_*` 包装调用；不自动记录任意旧接口失败。 |
 | 数据有效性 | `fresh_hand_mask`、`tracked_hand_mask`、`angle_valid_mask` | 函数返回 `1` 时仍须判断；没有新帧不一定是函数错误。 |
 
-`HexExternalErrorCode`：`0 OK`、`1 INVALID_ARGUMENT`、`2 BAD_STRUCT_SIZE`、`3 PORT_OPEN_FAILED`、`4 PROFILE_LOAD_FAILED`、`5 UPDATE_FAILED`、`6 NO_CAPTURED_FRAME`、`7 NO_TRACKED_HAND`、`8 ANGLE_CALIBRATION_FAILED`、`9 NO_FRESH_FRAME`。完整 `HexPartnerError` 数值以 `hex_partner_api.h` 为准。
+`HexExternalErrorCode`：`0 OK`、`1 INVALID_ARGUMENT`、`2 BAD_STRUCT_SIZE`、`3 PORT_OPEN_FAILED`、`4 PROFILE_LOAD_FAILED`、`5 UPDATE_FAILED`、`6 NO_CAPTURED_FRAME`、`7 NO_TRACKED_HAND`、`8 ANGLE_CALIBRATION_FAILED`、`9 NO_FRESH_FRAME`。按数字查原因和处理动作见[返回值与状态码速查](STATUS_CODES.zh-CN.md)。两个模块的错误码分别编号。External 包装调用失败后须立即读错误，同一 external 句柄后续成功的 `get_frame`、`capture` 或 `update` 会把错误清为 0。
 
 ## 2. 高层连接与标定：`hex_partner_api.h`
 
 双有线工作流使用 `HexPartnerHandle hex_partner_create_wired(HexGloveHandle glove, HexMocapHandle mocap, HexExternalHandle external, const HexPartnerConfig* config, const char* left_port, const char* right_port)`。按左、右传入两个不同的端口，成功时返回待连接句柄。应用调用 `hex_partner_connect` 和 `hex_partner_tick` 推进连接。[双有线工作流](PARTNER_INTEGRATION.zh-CN.md#双有线串口)
 
-以下 `handle` 均为 `HexPartnerHandle`。`connect`、`tick`、标定和档案操作的异步最终结果见 `HexPartnerStatus.operation_sequence/kind/state/error`；`get_event` 可按序号读取事件。普通失败从 `status.last_error` 读取 `HexPartnerError`，再用 `hex_partner_error_string` 解释。
+以下 `handle` 均为 `HexPartnerHandle`。`connect` 和 `calibration_begin` 返回 1 后，还要用 `tick` 推进，并按 `operation_sequence/kind/state/error` 关联结果。`tick` 本身没有操作序号。显式 `profile_load/save` 同步给出结果，`stream_control` 同步给出命令写入结果。参数被拒时可能没有新操作记录。应在发出下一项操作前记录返回值、`last_error` 和该操作的事件，用 `hex_partner_error_string` 解释错误字段。
 
 | 函数完整签名 | 参数说明 | 返回值／条件 |
 | --- | --- | --- |
 | `uint32_t hex_partner_get_api_version(void)` | 无参数。 | 工作流 ABI 版本号。 |
-| `int hex_partner_config_init(HexPartnerConfig* config)` | `config`：调用方可写配置结构，随后可修改端口、超时等字段。 | `1/0`；创建 partner 前调用。 |
+| `int hex_partner_config_init(HexPartnerConfig* config)` | `config`：调用前清零并设 `config->struct_size=sizeof(*config)`。 | `1` 已写入默认配置和版本，`0` 指针或大小错误；创建 partner 前调用。 |
 | `HexPartnerHandle hex_partner_create(HexGloveHandle glove, HexMocapHandle mocap, HexExternalHandle external, const HexPartnerConfig* config)` | `glove`：已创建且空闲的手套句柄；`mocap`：由此 glove 创建的骨骼句柄；`external`：同一对句柄创建的可选快照句柄，可为 `NULL`；`config`：经初始化的配置。 | 成功返回句柄，失败返回 `NULL`；不接管传入句柄所有权。 |
 | `void hex_partner_destroy(HexPartnerHandle handle)` | `handle`：partner 句柄。 | 无返回；先于底层三个句柄销毁。 |
 | `int hex_partner_connect(HexPartnerHandle handle, int64_t monotonic_ms)` | `monotonic_ms`：调用时的主机单调毫秒。 | `1` 表示连接请求受理，**不表示串口或双手已就绪**；继续 `tick` 并查 `phase`、`fresh_hand_mask`。 |
 | `int hex_partner_disconnect(HexPartnerHandle handle)` | `handle`：目标会话。 | `1/0`；停止自动重连并关闭串口。 |
 | `int hex_partner_stream_control(HexPartnerHandle handle, int start)` | `start=1` 发开始流命令；`start=0` 发停止流命令。 | `1` 只表示串口写入成功，非硬件确认；开始后等待新帧。 |
-| `int hex_partner_tick(HexPartnerHandle handle, int64_t monotonic_ms)` | `monotonic_ms`：非递减的主机单调毫秒；按应用循环持续传入。 | `1/0`；推进搜索、数据、断流、重连和标定。 |
+| `int hex_partner_tick(HexPartnerHandle handle, int64_t monotonic_ms)` | `monotonic_ms`：非递减的主机单调毫秒；按应用循环持续传入。 | `1` 完成一次状态机推进，仍可能是 `RETRYING/FAILED`；`0` 为本次推进失败，立即查状态与事件。 |
 | `int hex_partner_get_status(HexPartnerHandle handle, HexPartnerStatus* output)` | `output`：输出状态；先设 `output->struct_size=sizeof(*output)`。 | `1/0`；读阶段、在线/新帧位、端口、错误和最近操作结果。 |
 | `int hex_partner_get_timing(HexPartnerHandle handle, HexPartnerTiming* output)` | `output`：先设 `struct_size`。 | `1/0`；`observed_hz[0/1]` 为主机观测新帧 Hz，非硬件采样率。 |
-| `int hex_partner_get_event(HexPartnerHandle handle, uint32_t after_sequence, HexPartnerEvent* output)` | `after_sequence`：上次已处理事件的 `sequence`，初次用 `0`；`output`：事件输出，先设 `struct_size`。 | `1` 有更新事件；`2` 无新事件；`0` 参数错误。每次处理后保存新序号。 |
+| `int hex_partner_get_event(HexPartnerHandle handle, uint32_t after_sequence, HexPartnerEvent* output)` | `after_sequence`：上次已处理事件的 `sequence`，初次用 `0`；`output`：事件输出，先设 `struct_size`。 | `1` 有更新事件；`2` 无新事件；`0` 参数错误。仅返回 1 时读取输出并保存新序号。每轮读到 2 为止；最近 32 条事件可回读，跳号时记录缺口。 |
 | `const char* hex_partner_error_string(uint32_t code)` | `code`：`HexPartnerError` 数值。 | 静态英文说明字符串；调用方不释放。 |
-| `int hex_partner_calibration_begin(HexPartnerHandle handle, uint32_t hand_mask, uint32_t mode, float r_seconds)` | `hand_mask`：`1/2/3`；`mode`：`HEX_PARTNER_CALIBRATION_R=0` 或 `HEX_PARTNER_CALIBRATION_FULL=1`；`r_seconds`：R 采样秒数。 | `1` 开始事务；持续 `tick` 并用 `get_calibration` 查看最终结果。FULL 是现有引导标定流程，具体七步 UI 由上位机按提示实现。 |
+| `int hex_partner_calibration_begin(HexPartnerHandle handle, uint32_t hand_mask, uint32_t mode, float r_seconds)` | `hand_mask`：`1/2/3`；`mode`：`HEX_PARTNER_CALIBRATION_R=0` 或 `HEX_PARTNER_CALIBRATION_FULL=1`；`r_seconds`：R 采样秒数。 | `1` 开始事务；持续 `tick` 并用 `get_calibration` 查看最终结果。FULL 使用 partner 引导流程，按手读取提示。需要 [按型号执行 Q17 七步](Q17.zh-CN.md)时，选用单独的 `hex_mocap_seven_step_begin_endpoints` 流程。 |
 | `int hex_partner_calibration_advance(HexPartnerHandle handle, int hand)` | `hand`：当前完成动作的手 `0/1`。 | `1/0`；按 `prompt_utf8[hand]` 完成姿态后推进 FULL 流程。 |
 | `int hex_partner_calibration_commit_ring(HexPartnerHandle handle, int hand, const float* measured_mm4, const float* model_mm4, float palm_measured, float palm_model)` | `hand`：`0/1`；`measured_mm4`：四指实测环长数组，单位毫米；`model_mm4`：四指模型参考环长数组，单位毫米；`palm_measured`/`palm_model`：手掌实测/模型参考值，单位毫米。 | `1/0`；FULL 流程提示环长时调用；两个指针均须指向至少 4 个 `float`。 |
 | `int hex_partner_calibration_cancel(HexPartnerHandle handle)` | `handle`：正在标定的会话。 | `1/0`；取消当前标定。 |
-| `int hex_partner_calibration_retry(HexPartnerHandle handle)` | `handle`：上次失败的会话。 | `1/0`；重试最近标定事务。 |
+| `int hex_partner_calibration_retry(HexPartnerHandle handle)` | `handle`：上次失败的会话。 | `1/0`；取消当前尝试并按保存的手位、模式和时长重新开始；没有先前请求时返回 0。先记录失败诊断。 |
 | `int hex_partner_get_calibration(HexPartnerHandle handle, HexPartnerCalibrationStatus* output)` | `output`：先设 `struct_size`。 | `1/0`；查看模式、R 状态、双手步骤、进度、提示和最终结果。 |
-| `int hex_partner_profile_save(HexPartnerHandle handle)` | `handle`：已选定接收器端口的会话。 | `1/0`；按端口与左右手槽位保存双手 `.hexprofile`。 |
-| `int hex_partner_profile_load(HexPartnerHandle handle)` | `handle`：已选定接收器端口的会话。 | `1/0`；加载对应档案。端口绑定**不是物理设备唯一 ID**。 |
-| `int hex_partner_profile_path(HexPartnerHandle handle, char* output, uint32_t capacity, uint32_t* required)` | `output`：UTF-8 输出缓冲区；`capacity`：缓冲区字节数；`required`：所需字节数输出。 | `1/0`；先查询 `required` 并按返回长度分配，保留结尾 NUL。 |
-| `uint32_t hex_partner_encode_legacy_udp(HexPartnerHandle handle, uint32_t channel, int64_t utc_ms, char* output, uint32_t capacity)` | `channel`：`0` 角度、`1` 姿态、`2` 位置、`3` 旋转；`utc_ms`：调用方提供 UTC Unix 毫秒；`output/capacity`：JSON 缓冲区及容量。 | 成功返回包括 NUL 在内所需字节数，失败 `0`；可用 `output=NULL,capacity=0` 查询大小；应在有新帧的 `tick` 后调用。 |
+| `int hex_partner_profile_save(HexPartnerHandle handle)` | `handle`：已选定接收器端口的会话。 | `1/0`；按端口绑定同步保存完整档及同名 `.board.hxb`。返回 1 要求两者都已写完。失败后的文件状态见[校准档案、板载包与 Q17 点表](PROFILE_FILES.zh-CN.md)。 |
+| `int hex_partner_profile_load(HexPartnerHandle handle)` | `handle`：已选定接收器端口的会话。 | `1/0`；优先加载绑定完整档。仅当文件缺失才按顺序寻找板包，见[校准档案、板载包与 Q17 点表](PROFILE_FILES.zh-CN.md)。端口绑定**不是物理设备唯一 ID**。 |
+| `int hex_partner_profile_path(HexPartnerHandle handle, char* output, uint32_t capacity, uint32_t* required)` | `output`：UTF-8 输出缓冲区；`capacity`：缓冲区字节数；`required`：所需字节数输出。 | `1/0`；传 `NULL,0,&required` 查询含 NUL 的字节数。缓冲区太小返回 0、仍写回所需大小，partner 错误码为 2；没有端口绑定或档案目录时错误码为 13。 |
+| `uint32_t hex_partner_encode_legacy_udp(HexPartnerHandle handle, uint32_t channel, int64_t utc_ms, char* output, uint32_t capacity)` | `channel`：`0` 角度、`1` 姿态、`2` 位置、`3` 旋转；`utc_ms`：调用方提供 UTC Unix 毫秒；`output/capacity`：JSON 缓冲区及容量。 | 返回含 NUL 的所需字节数，失败为 0。传 `NULL,0` 可查询大小；传入过小缓冲区也返回所需大小，缓冲区不写入。仅在 `output != NULL && 0 < n && n <= capacity` 时消费 JSON。查询与写入间不要再 tick，`utc_ms` 需大于 0。 |
 
-`HexPartnerConfig`：`auto_detect/auto_reconnect/auto_load_profile/auto_save_profile` 为开关；`probe_ms/reconnect_ms/data_timeout_ms` 为毫秒；`preferred_port_utf8[256]` 可指定端口；`profile_dir_utf8[512]` 指定档案目录。先调用 `config_init`，仅修改需要覆盖的项。`HexPartnerStatus.device_code[2][3]` 是短编码，不能当设备唯一序列号；`port_error_stage/platform_error_code` 提供串口失败阶段和 Windows `GetLastError` 或 Linux `errno` 原始码。
+`HexPartnerConfig`：`auto_detect/auto_reconnect/auto_load_profile/auto_save_profile` 为开关；`probe_ms/reconnect_ms/data_timeout_ms` 为毫秒；`preferred_port_utf8[256]` 可指定端口；`profile_dir_utf8[512]` 指定档案目录。先将 `struct_size` 设为当前结构大小，再调用 `config_init`。默认自动加载和保存已开启，档案目录为空。只做连接测试时将两个档案开关设为 0；需要自动档案时设定实际目录，以免反复出现错误 13。`HexPartnerStatus.device_code[2][3]` 是短编码，不能当设备唯一序列号；`port_error_stage/platform_error_code` 提供串口失败阶段和 Windows `GetLastError` 或 Linux `errno` 原始码。
 
 ## 3. 统一骨骼与角度快照：`hex_external_api.h`
 
@@ -184,7 +190,7 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `void hex_external_destroy(HexExternalHandle handle)` | `handle`：外部快照会话。 | 无返回；不会销毁 glove/mocap。 |
 | `uint32_t hex_external_get_api_version(void)` | 无参数。 | 外部快照接口 ABI 版本号。 |
 | `int hex_external_start(HexExternalHandle handle, const char* port_utf8)` | `port_utf8`：串口名。 | `1/0`；打开串口并启动接收。 |
-| `int hex_external_profile_load(HexExternalHandle handle, const char* path_utf8)` | `path_utf8`：`.hexprofile` 文件路径。 | `1/0`；加载后清除旧快照和角度零位。 |
+| `int hex_external_profile_load(HexExternalHandle handle, const char* path_utf8)` | `path_utf8`：完整档或兼容的板包路径。 | `1/0`；加载后清除旧快照和角度零位。 |
 | `int hex_external_reset(HexExternalHandle handle)` | `handle`：外部快照会话。 | `1/0`；外部自行重连后清除缓存帧及角度零位。 |
 | `int hex_external_update(HexExternalHandle handle)` | `handle`：外部快照会话。 | `1/0`；推进一次 mocap 并捕获同一轮左右手最终姿态/角度。 |
 | `int hex_external_capture(HexExternalHandle handle)` | `handle`：外部快照会话。 | `1/0`；应用已经自行 `hex_mocap_update` 时只缓存结果，**不再推进**。 |
@@ -193,7 +199,7 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `int hex_external_get_last_error(HexExternalHandle handle, HexExternalErrorInfo* output)` | `output`：先设 `struct_size`。 | `1/0`；`code` 为 `HexExternalErrorCode`，`message_utf8` 为解释文本。 |
 | `const char* hex_external_error_string(uint32_t code)` | `code`：`HexExternalErrorCode`。 | 静态英文字符串，不释放。 |
 
-`HexExternalFrame.pose[0/1]` 各有 21 节点；`flexion_deg[0/1][15]` 对应左右手的 `thumb_cmc, thumb_mcp, thumb_ip, index_mcp, index_pip, index_dip, middle_mcp, middle_pip, middle_dip, ring_mcp, ring_pip, ring_dip, little_mcp, little_pip, little_dip`，单位度。`tracked_hand_mask` 表示有真实跟踪骨骼，`fresh_hand_mask` 表示本轮有新数据，`angle_valid_mask` 表示 15 项角度有效。`update_index` 是捕获次数，**不是设备帧号**；`host_timestamp_ms` 是单调时钟，**不是 UTC**。两手在同一宿主更新后缓存，不保证硬件同步采样。
+`HexExternalFrame.pose[0/1]` 各有 21 节点；`flexion_deg[0/1][15]` 对应左右手的 `thumb_cmc, thumb_mcp, thumb_ip, index_mcp, index_pip, index_dip, middle_mcp, middle_pip, middle_dip, ring_mcp, ring_pip, ring_dip, little_mcp, little_pip, little_dip`，单位度。`tracked_hand_mask` 表示该手至少有一个跟踪节点；逐节点看 `pose[hand].tracked_mask`。`fresh_hand_mask` 表示该手本轮输入更新且有跟踪节点，`angle_valid_mask` 表示 15 项角度有效。`update_index` 是捕获次数，**不是设备帧号**；`host_timestamp_ms` 是单调时钟，**不是 UTC**。两手在同一宿主更新后缓存，不保证硬件同步采样。
 
 ## 4. 直接连接与设备信息：`hex_glove_api.h`、`hex_runtime_api.h`
 
@@ -209,7 +215,7 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `int hex_glove_start_wired_external(HexGloveHandle handle, const HexGloveExternalIo* left_io, const HexGloveExternalIo* right_io)` | 按左右手顺序传入两组独立的外部 I/O 回调。 | `1/0`。两路回调可并行执行。 |
 | `uint32_t hex_glove_get_wired_open_mask(HexGloveHandle handle)` | 查询当前打开位。 | 左侧为 `1`，右侧为 `2`，两路为 `3`。单接收器模式返回 `0`。 |
 | `int hex_glove_get_last_wired_open_error(HexGloveHandle handle, int* hand, uint32_t* stage, uint32_t* platform_code)` | `hand` 输出 `0` 左、`1` 右、`-1` 无单侧。`stage` 和 `platform_code` 见下文。 | `1/0`。三个输出指针须有效。 |
-| `int hex_glove_get_last_open_error(HexGloveHandle handle, uint32_t* stage, uint32_t* platform_code)` | `stage`：失败阶段输出（`0` 无、`1` 端口名、`2` 系统打开、`3` 串口配置、`4` 接收器握手、`5` 接收线程）；`platform_code`：原始系统错误码输出。 | `1/0`；两输出指针必须有效。 |
+| `int hex_glove_get_last_open_error(HexGloveHandle handle, uint32_t* stage, uint32_t* platform_code)` | `stage`：失败阶段输出（`0` 无、`1` 端口名或外部 I/O 参数、`2` 系统打开、`3` 串口配置、`4` 接收器握手、`5` 接收线程）；`platform_code`：原始系统错误码输出。 | `1/0`；两输出指针必须有效。 |
 | `void hex_glove_abort(HexGloveHandle handle)` | `handle`：已启动会话。 | 无返回；正常断开并关闭串口。 |
 | `int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot* out)` | `out`：设备基础信息输出。 | `1/0`；仍检查左右在线、信道回复和硬件字节有效位。此结构没有 `struct_size`。 |
 | `int hex_glove_get_hardware_info(HexGloveHandle handle, int hand, HexGloveHardwareInfo* info)` | `hand`：`0/1`；`info`：先设 `struct_size=sizeof(*info)`。 | `1/0`；并检查 `info->valid`，再使用固件、硬件及传感器字段。 |
@@ -218,16 +224,20 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `void hex_glove_send_get_route(HexGloveHandle handle)` | `handle`：已连接会话。 | 无返回；请求当前无线信道，连接后请求一次即可。 |
 | `int hex_glove_is_route_received(HexGloveHandle handle)` | `handle`：会话。 | 非零表示已收到信道回复。 |
 | `int hex_glove_get_route(HexGloveHandle handle)` | `handle`：会话。 | 信道号；调用前先确认回复已到达。 |
-| `uint64_t hex_glove_get_rx_bytes(HexGloveHandle handle)` | `handle`：会话。 | 累计串口接收字节数。 |
+| `uint64_t hex_glove_get_rx_bytes(HexGloveHandle handle)` | `handle`：会话。 | 当前启动周期的串口接收字节数，重新启动会重置。诊断协议包请读下方的接收诊断。 |
 | `int hex_glove_get_receive_diagnostics(HexGloveHandle handle, HexGloveReceiveDiagnostics* out)` | `out`：先设 `struct_size`。 | `1/0`；累计字节、帧、校验不匹配、成帧错误和四类旋转包计数。 |
 
 `HexGloveDeviceSnapshot` 的 `batt_left/right` 是电量估算；离线时不要显示为实时电量。`route_received=0` 时 `route` 未确认。`HexGloveHardwareInfo.software_major/minor` 为固件版本，`hardware_major/minor` 为硬件版本；`device_code` 为短编码，非唯一设备 ID。`hex_glove_shutdown` 是设备关机命令，普通断开用 `hex_glove_abort`。
+
+`hex_glove_get_raw_hand_frame(handle, hand, &raw)` 要求 `raw.struct_size=sizeof(raw)`。返回 1 表示已复制该手的最近快照。分别检查 `root_live`、`tip_live`、两组时间戳及序号，即使两组都失效也可读到结构。
+
+接收诊断用同一会话相隔一段时间的两次读数作差。`bytes` 表示收到的字节，`frames` 表示已成帧的协议包；`rotations[0..3]` 依次为左根、左尖、右根、右尖。校验不匹配计数仅作观测，不能当作丢包数。
 
 无线接收器 ID 由 SDK 单独查询。收到有效的六位 ID 后，`hex_glove_get_device_id` 返回 `1`。校准档案仍按串口和左右手槽位匹配。
 
 ## 5. 21 节点、R 与精确角度：`hex_mocap_api.h`
 
-以下 `handle` 均为 `HexMocapHandle`；它由同一个 glove 创建。角度单位为度；伸直中立位角度校准后应接近 `0°`，但有符号角可能为负。
+以下 `handle` 均为 `HexMocapHandle`，实际设备接入时由同一个 glove 创建。使用 `hex_mocap_calibrate_angles` 和 `hex_mocap_get_precise_angles` 时还须包含 `hex_glove/hex_pipeline_api.h`。角度单位为度；伸直中立位角度校准后应接近 `0°`，但有符号角可能为负。
 
 | 函数完整签名 | 参数说明 | 返回值／条件 |
 | --- | --- | --- |
@@ -237,18 +247,23 @@ int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float second
 | `int hex_mocap_skeleton_definition_init(HexMocapSkeletonDefinition* definition, int hand)` | `definition`：骨架定义输出，先设 `struct_size`；`hand`：`0/1`。 | `1/0`；生成默认骨架，若需与自身模型一致可调整后上传。 |
 | `int hex_mocap_set_skeleton_definition(HexMocapHandle handle, int hand, const HexMocapSkeletonDefinition* definition)` | `hand`：`0/1`；`definition`：21 节点父索引、静止局部变换与根变换。 | `1/0`；更换该手显示骨架。 |
 | `int hex_mocap_get_display_pose(HexMocapHandle handle, int hand, HexMocapDisplayPose* pose)` | `hand`：`0/1`；`pose`：先设 `struct_size`。 | `1/0`；`valid_mask` 为模型节点，`tracked_mask` 才是实时跟踪节点。 |
+| `int hex_mocap_profile_save(HexMocapHandle handle, const char* path_utf8)` | 传入新的完整档路径。 | 返回 1 表示完整档和同名板包都已写入；0 时检查路径、重名及板包容量。首次保存超限可能只留下完整档。 |
+| `int hex_mocap_profile_layouts(const void* buffer, uint32_t size, int32_t layouts[2])` | 传入完整档或板包的字节和实际长度。 | 返回 1 后按左、右读 7、11 或 0。0 型号表示该侧无 R 参考。函数返回 0 时忽略数组，使用档案前需完整导入。 |
+| `int hex_mocap_board_encode(const void* source, uint32_t size, void* output, uint32_t capacity)` | 源是已通过导入校验的完整档字节。输出建议分配 29,999 字节。 | 正数是输出字节数。-1 源或参数无效，-2 无合规板包，-3 容量不足，-4 内部异常。[处理方式](PROFILE_FILES.zh-CN.md) |
+| `int hex_mocap_profile_points_json(HexMocapHandle handle, char* output, uint32_t capacity, uint32_t* required_size)` | 已提交 Q17 会话；先用 NULL/0 查询容量。 | 1 成功，长度含 NUL。0 时先区分参数、端点状态和缓冲区不足。详见[校准档案、板载包与 Q17 点表](PROFILE_FILES.zh-CN.md)。 |
 | `int hex_mocap_profile_load(HexMocapHandle handle, const char* path_utf8)` | `path_utf8`：校准配置文件路径。 | `1/0`；宜在逐帧求解前加载。 |
 | `int hex_mocap_start_r_capture(HexMocapHandle handle, int hand_mask, float seconds)` | `hand_mask`：`1/2/3`；`seconds`：采样时长（秒）。 | `1/0`；随后持续 `update` 并查询 R 进度；双手 mask 3 同时采样。 |
-| `int hex_mocap_get_r_capture_info(HexMocapHandle handle, HexMocapRCaptureInfo* info)` | `info`：先设 `struct_size`。 | `1/0`；读取 `state`、`hand_mask`、`progress` 和新帧手位。 |
+| `int hex_mocap_get_r_capture_info(HexMocapHandle handle, HexMocapRCaptureInfo* info)` | `info`：先设 `struct_size`。 | `1` 读到状态；0 空闲、1 采样、2 完成、3 失败、4 已取消。仅 state=2 时进入角度零位步骤。 |
+| `int hex_mocap_get_r_capture_diagnostic(HexMocapHandle handle, HexMocapRCaptureDiagnostic* diagnostic)` | 输出清零，设 `struct_size=sizeof(*diagnostic)` 和 `version=1`。 | `1` 表示读到最近 R 尝试的诊断，`0` 表示句柄、指针、大小或版本不符。记录 `attempt/stage/reason/failed_hand/samples/inliers`。 |
 | `int hex_mocap_seven_step_begin_endpoints(HexMocapHandle handle, int hand_mask)` | 以适配 M7 或 M11 的模型映射及所选手有效输入开始 Q17 七步，掩码 1 左、2 右、3 双手。 | `1` 表示成功启动，持续更新并查询七步状态，按手读取端点采样状态。 |
-| `int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMocapContactEndpointStatus* status)` | `hand` 为 0/1，输出先设 `struct_size`。 | `1` 表示读出状态。查看 `phase`、`completed_mask`、`pinch_samples`、`claw_samples`。前三个基础姿势阶段可返回 phase 0。 |
-| `int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask)` | 在 Q17 对指步骤暂停时，选择当前需重采的手。 | `1` 表示开始重采，当前指已采集的捏、掐端点将重置。仅继续已有采样时使用 `hex_mocap_contact_retry`。 |
+| `int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMocapContactEndpointStatus* status)` | `hand` 为 0/1，输出先设 `struct_size`。 | `1` 表示读出状态。查看 `phase`、`completed_mask`、`pinch_samples`、`claw_samples`。双手对指时 pending_mask 的 0x4000 位表示等待另一手。前三步可返回 phase 0。当前指采齐时，新建 M7 的 completed_mask 为 2，M11 为 3。整轮完成看七步 state=2。 |
+| `int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask)` | 在 Q17 对指步骤暂停时，选择当前需重采的手。 | `1` 表示开始重采，当前指已采集的端点将重置。仅继续已有采样时使用 `hex_mocap_contact_retry`。 |
 | `int hex_mocap_set_opposition_assist_enabled(HexMocapHandle handle, int enabled)` | `0` 关、`1` 开，控制整个会话双手的对指显示辅助。 | `1/0`。切换在下一次跟踪采样生效。SDK 新建会话默认开，Windows Qt 示例显式设为关。加载档案后继续使用当前选择。 |
 | `int hex_mocap_get_opposition_assist_enabled(HexMocapHandle handle, int* enabled)` | 必填非空输出指针。 | `1` 表示成功读出 `0/1`。该选项保存在会话内，写出档案时不保存。 |
 | `int hex_mocap_calibrate_angles(HexMocapHandle handle, int hand_mask)` | `hand_mask`：`1/2/3`，所选手须有有效姿态并保持伸直中立。 | `1/0`；在传感器 R 后建立**独立的几何角度零位**。 |
 | `int hex_mocap_get_precise_angles(HexMocapHandle handle, int hand, HexAnglesSnapshot* angles)` | `hand`：`0/1`；`angles`：先设 `struct_size`。 | `1/0`；检查 `calibrated` 和 `valid_mask`。`finger[5][4]` 无独立拇指 CMC 项。 |
 | `uint32_t hex_mocap_get_api_version(void)` | 无参数。 | 软件 API 版本号，非设备固件版本。 |
-| `uint32_t hex_mocap_get_status(HexMocapHandle handle)` | `handle`：骨骼会话。 | 状态位集合；按 `mocap_abi.h` 的位掩码检查无设备、待数据、R 未完成等状态。 |
+| `uint32_t hex_mocap_get_status(HexMocapHandle handle)` | `handle`：骨骼会话。 | 状态位集合；按 `mocap_types.h` 的 `HexMocapStatusFlags` 逐位检查无设备、待数据、R 未完成等状态。 |
 | `uint32_t hex_mocap_get_fresh_hand_mask(HexMocapHandle handle)` | `handle`：骨骼会话。 | 最近一次更新有新帧的手位 `0..3`。 |
 | `uint32_t hex_mocap_get_capabilities(void)` | 无参数。 | `HEX_MOCAP_CAP_*` 能力位；不等同于所有内部功能都对外开放。 |
 | `int hex_mocap_get_abi_info(HexMocapAbiInfo* info)` | `info`：先设 `struct_size`。 | `1/0`；核对指针大小、结构大小、偏移和 `display_joint_count=21`。 |
