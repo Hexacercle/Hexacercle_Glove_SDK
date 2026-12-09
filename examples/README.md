@@ -2,7 +2,7 @@
 
 | 示例 | 用途 |
 | --- | --- |
-| [C 快速入门](sdk_quickstart/main.c) | 离线创建手套、动捕和连接会话，查询 SDK 修订号和初始阶段 |
+| [C 快速入门](sdk_quickstart/main.c) | 离线创建手套、动捕和连接会话，读取初始化后的连接阶段 |
 | [Python 快速入门](python_quickstart/main.py) | 用 ctypes 连接手套，读取跟踪帧和掌心位置 |
 | 双手快照 · [Python](external_snapshot/main.py) / [C++](external_snapshot/main.cpp) | 用一次连接轮询读取双手；导出骨骼 JSONL。Python 版还支持角度 CSV 和左右手骨骼 JSON |
 | [C++ 连接工作流](partner_workflow/main.cpp) | 无线接收器、双有线、自动重连、端口绑定档案、连接事件和新帧统计 |
@@ -40,7 +40,7 @@ python examples/external_snapshot/main.py COM3 --profile device.hexprofile --pos
 python examples/mujoco_sdk_skeleton/main.py --check
 ```
 
-双手快照将最新有效骨架写入 `poses/left.json` 或 `poses/right.json`，可作为随包 URDF 转换脚本的输入。运行 MuJoCo 窗口需要 `numpy` 和 `mujoco`，使用 `python examples/mujoco_sdk_skeleton/main.py --port COM3`。离线 `--check` 可验证 SDK 和骨架文件，无需安装图形依赖。
+双手快照将最新有效骨架写入 `poses/left.json` 或 `poses/right.json`，可作为含 URDF 版本中转换脚本的输入。运行 MuJoCo 窗口需要 `numpy` 和 `mujoco`，使用 `python examples/mujoco_sdk_skeleton/main.py --port COM3`。离线 `--check` 可验证 SDK 和骨架文件，无需安装图形依赖。
 
 当前示例通过公开的 `hex_partner_*` 和动捕接口读取硬件、姿态与角度。离线档案检查调用 `hex_mocap_profile_import`。旧版用于生成板端档案的工具可从 12.08 SDK 使用。
 
@@ -48,4 +48,4 @@ python examples/mujoco_sdk_skeleton/main.py --check
 
 配置 CMake 时加 `-DHEX_BUILD_QT=ON`，并把 `-DCMAKE_PREFIX_PATH` 指向 Qt 安装目录。Windows MSVC x64 使用 Qt 6.5.3 可同时编译 `qt_skeleton_viewer` 和 `qt_fbx_embed`。运行时配置 Qt 运行库及平台插件，或使用 Qt 的 `windeployqt --release`。两个程序均支持 `--self-test` 进行离线检查。FBX 示例调用随包的独立组件，接口说明见 [Qt FBX 接入](../接口文档/QT_FBX.zh-CN.md)。
 
-[147 项接口参数与返回值](../接口文档/SDK_PARAMETERS.zh-CN.md) · [状态码](../接口文档/SDK_STATUS.zh-CN.md)
+[125 项接口参数与返回值](../接口文档/SDK_PARAMETERS.zh-CN.md) · [状态码](../接口文档/SDK_STATUS.zh-CN.md)

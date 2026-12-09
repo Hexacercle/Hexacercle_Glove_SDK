@@ -17,7 +17,7 @@ def main():
     if not 0 < args.seconds <= 3600:
         parser.error("--seconds must be in (0, 3600]")
     with open_session(args) as (session, library):
-        print(f"SDK {session.revision()}  {library}")
+        print(f"SDK library: {library}")
         if args.check:
             print(f"Offline session ready, phase={session.status().phase}")
             return 0

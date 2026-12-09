@@ -1,4 +1,3 @@
-#include "hex_glove/hex_adaptive_filter_api.h"
 #include "hex_glove/hex_partner_api.h"
 #include <stdio.h>
 
@@ -13,7 +12,7 @@ int main(void) {
     if (mocap && hex_partner_config_init(&config))
         session = hex_partner_create(glove, mocap, NULL, &config);
     int ok = session && hex_partner_get_status(session, &status);
-    if (ok) printf("revision=%u phase=%u\n", (unsigned)hex_mocap_get_stability_revision(), (unsigned)status.phase);
+    if (ok) printf("phase=%u\n", (unsigned)status.phase);
     if (session) hex_partner_destroy(session);
     if (mocap) hex_mocap_destroy(mocap);
     if (glove) hex_glove_destroy(glove);

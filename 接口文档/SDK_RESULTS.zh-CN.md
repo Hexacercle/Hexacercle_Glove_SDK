@@ -1,16 +1,6 @@
-# 147 项公开接口返回值速查
+# 125 项公开接口返回值速查
 
 按功能查阅。点击函数名可查看每个参数、状态字段和调用条件。
-
-## 自适应滤波与稳定性
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_mocap_get_adaptive_filter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_adaptive_filter_config) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_get_micro_jitter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_micro_jitter_config) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_get_stability_revision](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_stability_revision) | 直接返回当前稳定性算法的无符号修订号，本版为 2026120403。 |
-| [hex_mocap_set_adaptive_filter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_adaptive_filter_config) | 1 表示操作成功，0 表示操作失败。 |
-| [hex_mocap_set_micro_jitter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_micro_jitter_config) | 1 表示操作成功，0 表示操作失败。 |
 
 ## 关节角度
 
@@ -63,13 +53,6 @@
 | [hex_glove_is_receiver_open](SDK_PARAMETERS.zh-CN.md#hex_glove_is_receiver_open) | 1 为真，0 为假。无效句柄也可能返回 0。 |
 | [hex_hardware_calibration_init](SDK_PARAMETERS.zh-CN.md#hex_hardware_calibration_init) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_hardware_calibration_update](SDK_PARAMETERS.zh-CN.md#hex_hardware_calibration_update) | 1 已成功更新状态（含仍在等待）；0 状态版本、手掩码、传感器数或传入读数无效。完成条件看 completed。 |
-
-## 显示滤波
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_mocap_get_display_filter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_display_filter_config) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_set_display_filter_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_display_filter_config) | 1 表示操作成功，0 表示操作失败。 |
 
 ## 原始手套与设备
 
@@ -162,25 +145,6 @@
 | [hex_mocap_set_pipeline_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_pipeline_config) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_set_source_skeleton_definition](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_source_skeleton_definition) | 1 表示操作成功，0 表示操作失败。 |
 
-## 压力数据
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_pressure_create](SDK_PARAMETERS.zh-CN.md#hex_pressure_create) | 非空为新句柄。NULL 表示未创建，检查传入配置、资源或文件。成功后须释放句柄。 |
-| [hex_pressure_destroy](SDK_PARAMETERS.zh-CN.md#hex_pressure_destroy) | void，无返回值。 |
-| [hex_pressure_get_snapshot](SDK_PARAMETERS.zh-CN.md#hex_pressure_get_snapshot) | 1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。 |
-
-## 压力连接
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_pressure_connection_config_init](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_config_init) | 1 表示操作成功，0 表示操作失败。 |
-| [hex_pressure_connection_create](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_create) | 非空为新句柄。NULL 表示未创建，检查传入配置、资源或文件。成功后须释放句柄。 |
-| [hex_pressure_connection_destroy](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_destroy) | void，无返回值。 |
-| [hex_pressure_connection_get_status](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_get_status) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_pressure_connection_start](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_start) | 1 请求已接受，0 拒绝。最终结果须再查询对应状态。 |
-| [hex_pressure_connection_update](SDK_PARAMETERS.zh-CN.md#hex_pressure_connection_update) | 大于 0 为本次接收帧数；0 为本轮未产出帧（含等待或重连）；−1 表示句柄、时钟或更新异常。端口故障另外记录在连接状态中。 |
-
 ## 录制、回放与广播
 
 | 接口 | 原始返回值 |
@@ -217,19 +181,3 @@
 | [hex_glove_send_command](SDK_PARAMETERS.zh-CN.md#hex_glove_send_command) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_get_runtime_policy](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_runtime_policy) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
 | [hex_mocap_set_runtime_policy](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_runtime_policy) | 1 表示操作成功，0 表示操作失败。 |
-
-## 防穿模
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_mocap_get_self_collision_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_self_collision_config) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_set_self_collision_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_self_collision_config) | 1 表示操作成功，0 表示操作失败。 |
-
-## 输出时间同步
-
-| 接口 | 原始返回值 |
-| --- | --- |
-| [hex_mocap_get_output_sync_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_output_sync_config) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_get_output_sync_frame](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_output_sync_frame) | 1 已复制同步帧，可能有手无效；0 参数无效或尚无可读取的已发布帧。 |
-| [hex_mocap_output_sync_config_init](SDK_PARAMETERS.zh-CN.md#hex_mocap_output_sync_config_init) | 1 表示操作成功，0 表示操作失败。 |
-| [hex_mocap_set_output_sync_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_output_sync_config) | 1 表示操作成功，0 表示操作失败。 |

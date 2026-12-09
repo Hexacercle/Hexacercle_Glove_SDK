@@ -102,7 +102,7 @@ def main():
         if args.check:
             if len(parents) != len(hands):
                 raise RuntimeError("SDK did not return all selected skeleton definitions")
-            print(f"Offline check: SDK {session.revision()}, {len(parents)} x {NODES} nodes")
+            print(f"Offline check: {len(parents)} x {NODES} nodes")
             return 0
         import mujoco
         import mujoco.viewer

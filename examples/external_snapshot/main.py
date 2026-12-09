@@ -27,7 +27,7 @@ def main():
         parser.error("--ticks must be 1 to 225000")
     with open_session(args) as (session, _), ExitStack() as files:
         if args.check:
-            print(f"Offline session ready, SDK={session.revision()} phase={session.status().phase}")
+            print(f"Offline session ready, phase={session.status().phase}")
             return 0
         session.connect()
         if args.pose_dir:

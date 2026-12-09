@@ -176,4 +176,3 @@ HEX_GLOVE_API int hex_mocap_seven_step_get_state(HexMocapHandle handle, HexMocap
 }
 #endif
 
-#include "hex_glove/mocap_output_sync.h"

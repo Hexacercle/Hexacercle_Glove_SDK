@@ -21,7 +21,7 @@ def main():
         parser.error("--timeout must be in (0, 3600]")
     report = {}
     with open_session(args) as (session, library):
-        report.update(library=str(library), revision=session.revision(), ports=session.ports(),
+        report.update(library=str(library), ports=session.ports(),
                       profile_imported=bool(args.profile))
         observed = 0
         events = []

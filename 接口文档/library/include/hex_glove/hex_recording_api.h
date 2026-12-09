@@ -1,6 +1,5 @@
 #pragma once
 #include "hex_glove/hex_mocap_api.h"
-#include "hex_glove/hex_pressure_api.h"
 #include "hex_glove/hex_angles_api.h"
 
 #ifdef __cplusplus
@@ -61,16 +60,6 @@ typedef struct HexRecordingEventInfo {
     uint32_t payload_bytes;
 } HexRecordingEventInfo;
 
-typedef struct HexRecordingPressureFrame {
-    uint32_t struct_size;
-    uint32_t version;
-    int64_t utc_timestamp_ms;
-    HexPressureSnapshot snapshot;
-    HexPressureCalibration calibration;
-    uint32_t has_tare;
-    uint8_t tare_adc[256];
-} HexRecordingPressureFrame;
-
 typedef struct HexReplayState {
     uint32_t struct_size;
     uint32_t playing;
@@ -114,7 +103,6 @@ enum { HEX_BROADCAST_UNITY_QUATERNION_JSON = 1,
     HEX_BROADCAST_UNITY_POSITION_JSON = 2,
     HEX_BROADCAST_UNITY_POSE_JSON = 3,
     HEX_BROADCAST_SDK_ANGLES_JSON = 4,
-    HEX_BROADCAST_UNITY_PRESSURE_JSON = 5,
     HEX_BROADCAST_UNITY_PRECISE_ANGLES_JSON = 6 };
 typedef struct HexBroadcastConfig {
     uint32_t struct_size;

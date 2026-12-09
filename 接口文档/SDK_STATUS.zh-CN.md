@@ -7,8 +7,6 @@
 | 事件返回 0 / 1 / 2 | `hex_partner_get_event` | 0 调用失败；1 读取并推进事件游标；2 暂无更新，保留游标 |
 | 连接进度和故障 | `hex_partner_get_status` | 先查 [phase](#HexPartnerPhase)，需要时查 [last_error](#HexPartnerError)、[最近操作](#HexPartnerOperationState)及串口故障阶段 |
 | R 或七步标定 | 对应 get_state、get_info、get_diagnostic | 先看[七步状态](#seven)或 [R 状态](#HexMocapRCaptureState)，再查具体原因 |
-| 压力更新 | `hex_pressure_connection_update` | 正数为帧数，0 为本轮没有帧，−1 为更新错误。另查[压力状态](#HexPressureConnectionState)与[错误码](#pressure-error) |
-| 同步输出 | `hex_mocap_get_output_sync_frame` | 返回 1 可读取输出，再根据每手有效位及[原因](#HexMocapOutputSyncInvalidReason)决定是否使用 |
 | 录制和回放 | `hex_recording_get_info`、`hex_replay_get_state` | 分别查看[录制和播放标志](#playback)，文件错误文本用 `hex_recording_get_last_error` |
 
 
@@ -22,16 +20,6 @@
 | completed | 0 / 1 | 采集未达完成条件 / 已完成 |
 | all_sys_mag_ready | 0 / 1 | 系统与磁校准未全部就绪 / 已全部就绪 |
 | sensor_sys / gyro / acc / mag | 0–3 | 每个传感器报告的校准等级，0 最低、3 最高。 |
-
-<a id="pressure-error"></a>
-## 压力连接 last_error
-
-| 字段 | 数值 | 含义 |
-| --- | ---: | --- |
-| last_error | 0 | 无当前错误 |
-| last_error | 1 | 打开端口失败 |
-| last_error | 2 | 发现或探测超时 |
-| last_error | 3 | 读取或数据流超时 |
 
 <a id="seven"></a>
 ## 七步状态、步骤和端点掩码
@@ -318,20 +306,6 @@ HexMocapPipelineState.applied_mask / failed_mask。各位可组合，用按位�
 | 128 | `HEX_PIPELINE_DISPLAY_FILTER` | 显示滤波 |
 | 256 | `HEX_PIPELINE_ARTICULATION` | 关节联动 |
 
-<a id="HexPressureConnectionState"></a>
-## HexPressureConnectionState
-
-HexPressureConnectionStatus.state。 [声明](library/include/hex_glove/hex_pressure_connection_api.h)
-
-| 数值 | C 常量 | 中文含义 |
-| ---: | --- | --- |
-| 0 | `HEX_PRESSURE_DISCONNECTED` | 未连接 |
-| 1 | `HEX_PRESSURE_DISCOVERING` | 正在发现设备 |
-| 2 | `HEX_PRESSURE_PROBING` | 正在探测端口 |
-| 3 | `HEX_PRESSURE_CONNECTED` | 已连接 |
-| 4 | `HEX_PRESSURE_RECONNECTING` | 等待重新连接 |
-| 5 | `HEX_PRESSURE_FAULTED` | 故障 |
-
 <a id="HEX_RECORDING_FRAME_VERSION"></a>
 ## HEX_RECORDING_FRAME_VERSION
 
@@ -356,7 +330,6 @@ HexPressureConnectionStatus.state。 [声明](library/include/hex_glove/hex_pres
 | 2 | `HEX_BROADCAST_UNITY_POSITION_JSON` | Unity 位置 JSON |
 | 3 | `HEX_BROADCAST_UNITY_POSE_JSON` | Unity 姿态 JSON |
 | 4 | `HEX_BROADCAST_SDK_ANGLES_JSON` | SDK 角度 JSON |
-| 5 | `HEX_BROADCAST_UNITY_PRESSURE_JSON` | 压力 JSON（此格式需压力帧编码器） |
 | 6 | `HEX_BROADCAST_UNITY_PRECISE_ANGLES_JSON` | Unity 精确角度 JSON（使用专用角度编码器） |
 
 <a id="HexLayoutMode"></a>
@@ -371,22 +344,6 @@ HexPressureConnectionStatus.state。 [声明](library/include/hex_glove/hex_pres
 | 2 | `HEX_LAYOUT_FORCE_7` | 强制 7 传感器 |
 | 3 | `HEX_LAYOUT_LOCK_11` | 锁定 11 传感器 |
 | 4 | `HEX_LAYOUT_LOCK_7` | 锁定 7 传感器 |
-
-<a id="HexMocapSelfCollisionFlags"></a>
-## HexMocapSelfCollisionFlags
-
-定义见随包头文件。各位可组合，用按位与逐项检查。 [声明](library/include/hex_glove/hex_self_collision_api.h)
-
-| 数值 | C 常量 | 中文含义 |
-| ---: | --- | --- |
-| 1 | `HEX_SELF_COLLISION_ACTIVE` | 防穿模已激活 |
-| 2 | `HEX_SELF_COLLISION_CORRECTED` | 已修正姿态 |
-| 4 | `HEX_SELF_COLLISION_UNRESOLVED` | 仍有接触未解开 |
-| 8 | `HEX_SELF_COLLISION_SWEEP_LIMIT` | 达到扫描限制 |
-| 16 | `HEX_SELF_COLLISION_CAPTURE_BYPASS` | 采集期间旁路 |
-| 32 | `HEX_SELF_COLLISION_MOTION_RESPONSE` | 已应用运动响应 |
-| 64 | `HEX_SELF_COLLISION_RESTING` | 处于静止接触 |
-| 128 | `HEX_SELF_COLLISION_HISTORY_REPAIRED` | 已修复历史状态 |
 
 <a id="HexMocapCalibFlags"></a>
 ## HexMocapCalibFlags
@@ -595,32 +552,6 @@ HexMocapRCaptureDiagnostic.reason。 [声明](library/include/hex_glove/mocap_dr
 | 18 | `HEX_MOCAP_R_REASON_CANCELLED` | 用户取消 |
 | 19 | `HEX_MOCAP_R_REASON_FINGER_ADJUSTMENT_LIMIT` | 手指修正量超过限制 |
 | 20 | `HEX_MOCAP_R_REASON_PROFILE_FLAT_LIMIT` | 档案平手参考偏差超过限制 |
-
-<a id="HexMocapOutputSyncTimeDomain"></a>
-## HexMocapOutputSyncTimeDomain
-
-定义见随包头文件。 [声明](library/include/hex_glove/mocap_output_sync.h)
-
-| 数值 | C 常量 | 中文含义 |
-| ---: | --- | --- |
-| 1 | `HEX_MOCAP_OUTPUT_HOST_SOLVE` | 主机解算时钟 |
-| 2 | `HEX_MOCAP_OUTPUT_OFFLINE_CALLER` | 离线调用者时钟 |
-
-<a id="HexMocapOutputSyncInvalidReason"></a>
-## HexMocapOutputSyncInvalidReason
-
-同步帧的各手 invalid_reason。 [声明](library/include/hex_glove/mocap_output_sync.h)
-
-| 数值 | C 常量 | 中文含义 |
-| ---: | --- | --- |
-| 0 | `HEX_MOCAP_OUTPUT_VALID` | 有效 |
-| 1 | `HEX_MOCAP_OUTPUT_WARMUP` | 历史还在预热 |
-| 2 | `HEX_MOCAP_OUTPUT_NO_BEFORE` | 缺少目标时刻之前的样本 |
-| 3 | `HEX_MOCAP_OUTPUT_NO_AFTER` | 缺少目标时刻之后的样本 |
-| 4 | `HEX_MOCAP_OUTPUT_GAP` | 插值间隔过大 |
-| 5 | `HEX_MOCAP_OUTPUT_STALE` | 样本过期 |
-| 6 | `HEX_MOCAP_OUTPUT_NOT_TRACKED` | 目标手未跟踪 |
-| 7 | `HEX_MOCAP_OUTPUT_GEOMETRY` | 姿态几何无效 |
 
 <a id="HexMocapHandSide"></a>
 ## HexMocapHandSide

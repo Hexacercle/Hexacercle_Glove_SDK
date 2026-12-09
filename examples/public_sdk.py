@@ -267,9 +267,6 @@ class Session:
                 return buffer.value.decode("utf-8", errors="replace").splitlines()
         raise RuntimeError("Cannot read serial port list")
 
-    def revision(self):
-        return bind(self.lib, "hex_mocap_get_stability_revision", U32)()
-
 
 @contextmanager
 def open_session(args):
