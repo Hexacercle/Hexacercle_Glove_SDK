@@ -34,21 +34,7 @@ typedef struct HexModelDriverFrame {
     HexMocapVec3 runtime_offset[21]; /* transient node offsets; config is unchanged */
 } HexModelDriverFrame;
 typedef struct HexModelDriverSession* HexModelDriverHandle;
-HEX_GLOVE_API int hex_model_driver_config_init(HexModelDriverConfig* config,int32_t hand);
-/* Current ModelConfigFile schema1/2. Applies only this hand's numeric/named IDs.
- * reset to defaults with init first; import merges named fields and matching nodes. */
-HEX_GLOVE_API int hex_model_driver_config_import_json(HexModelDriverConfig* config,const char* utf8,uint32_t bytes);
-HEX_GLOVE_API HexModelDriverHandle hex_model_driver_create(const HexModelDriverConfig* config,const HexMocapDisplayPose* initial_model);
-HEX_GLOVE_API HexModelDriverHandle hex_model_driver_clone(HexModelDriverHandle handle);
-HEX_GLOVE_API void hex_model_driver_destroy(HexModelDriverHandle handle);
-HEX_GLOVE_API int hex_model_driver_reset(HexModelDriverHandle handle);
-HEX_GLOVE_API int hex_model_driver_set_config(HexModelDriverHandle handle,const HexModelDriverConfig* config);
-HEX_GLOVE_API int hex_model_driver_get_config(HexModelDriverHandle handle,HexModelDriverConfig* out);
-/* source = recorder's local+world pose; output model hierarchy remains its own.
- * frame flags mirror runtime MHand gates. One call per render/solve tick. */
-HEX_GLOVE_API int hex_model_driver_process(HexModelDriverHandle handle,const HexMocapDisplayPose* source,const HexModelDriverFrame* frame,HexMocapDisplayPose* out);
-/* Current neutral calibration: axes preserve flags and Direct quaternion delta. */
-HEX_GLOVE_API int hex_model_driver_capture_neutral(HexModelDriverConfig* config,const HexMocapDisplayPose* source,const HexMocapDisplayPose* desired);
+
 #ifdef __cplusplus
 }
 #endif

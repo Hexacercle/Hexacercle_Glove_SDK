@@ -51,35 +51,6 @@ typedef struct HexExternalErrorInfo {
 
 typedef struct HexExternalSession* HexExternalHandle;
 
-/* Non-owning: destroy this handle before the mocap and glove handles. Use all
- * operations on one thread. The mocap handle must use the supplied glove. */
-HEX_GLOVE_API HexExternalHandle hex_external_create(HexGloveHandle glove, HexMocapHandle mocap);
-HEX_GLOVE_API void hex_external_destroy(HexExternalHandle handle);
-HEX_GLOVE_API uint32_t hex_external_get_api_version(void);
-
-/* Optional wrappers with explicit errors for common setup failures. */
-HEX_GLOVE_API int hex_external_start(HexExternalHandle handle, const char* port_utf8);
-HEX_GLOVE_API int hex_external_profile_load(HexExternalHandle handle, const char* path_utf8);
-/* Clear cached frame and Hub zero points after an externally managed reconnect. */
-HEX_GLOVE_API int hex_external_reset(HexExternalHandle handle);
-
-/* Recommended live path: one mocap update, then copy both final poses and Hub
- * angles into a cached frame. get_frame never advances the solver. A hand may
- * be absent/untracked; inspect masks before consuming its fields. */
-HEX_GLOVE_API int hex_external_update(HexExternalHandle handle);
-/* Use only when the application has already called hex_mocap_update itself. */
-HEX_GLOVE_API int hex_external_capture(HexExternalHandle handle);
-HEX_GLOVE_API int hex_external_get_frame(HexExternalHandle handle, HexExternalFrame* output);
-
-/* After sensor R, hold selected hands in a straight neutral pose. Calibrates
- * both Hub and the SDK precise-angle baseline from the last captured poses. */
-HEX_GLOVE_API int hex_external_calibrate_angles(HexExternalHandle handle, uint32_t hand_mask);
-
-/* Last error belongs to this external handle and these wrapper calls only.
- * It does not diagnose arbitrary legacy SDK calls. */
-HEX_GLOVE_API int hex_external_get_last_error(HexExternalHandle handle, HexExternalErrorInfo* output);
-HEX_GLOVE_API const char* hex_external_error_string(uint32_t code);
-
 #ifdef __cplusplus
 }
 #endif

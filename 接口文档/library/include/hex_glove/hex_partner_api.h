@@ -94,7 +94,7 @@ typedef struct HexPartnerEvent {
 } HexPartnerEvent;
 
 typedef struct HexPartnerSession* HexPartnerHandle;
-HEX_GLOVE_API uint32_t hex_partner_get_api_version(void);
+
 HEX_GLOVE_API int hex_partner_config_init(HexPartnerConfig* config);
 /* Borrows an idle glove, its mocap handle, and optionally an external snapshot
  * handle using the same pair. Do not separately start/abort/update these
@@ -121,40 +121,6 @@ HEX_GLOVE_API int hex_partner_get_timing(HexPartnerHandle handle, HexPartnerTimi
 /* Returns 1 only when a newer event exists, 2 when unchanged, 0 for bad args. */
 HEX_GLOVE_API int hex_partner_get_event(HexPartnerHandle handle, uint32_t after_sequence,
                                         HexPartnerEvent* output);
-HEX_GLOVE_API const char* hex_partner_error_string(uint32_t code);
-
-/* R is simultaneous for both hands when mask=3. Full mode additionally uses
- * the existing guided calibration flow; the host advances prompted steps. */
-HEX_GLOVE_API int hex_partner_calibration_begin(HexPartnerHandle handle, uint32_t hand_mask,
-                                                 uint32_t mode, float r_seconds);
-HEX_GLOVE_API int hex_partner_calibration_advance(HexPartnerHandle handle, int hand);
-HEX_GLOVE_API int hex_partner_calibration_commit_ring(HexPartnerHandle handle, int hand,
-    const float* measured_mm4, const float* model_mm4, float palm_measured, float palm_model);
-HEX_GLOVE_API int hex_partner_calibration_cancel(HexPartnerHandle handle);
-HEX_GLOVE_API int hex_partner_calibration_retry(HexPartnerHandle handle);
-HEX_GLOVE_API int hex_partner_get_calibration(HexPartnerHandle handle,
-                                               HexPartnerCalibrationStatus* output);
-
-/* One .hexprofile stores both hands. File association uses the receiver port
- * for wireless or the ordered pair of ports for wired. These keys and
- * device_code are not physical unique IDs. Save/load use profile_dir_utf8.
- * Manual and automatic saves update the full file and its sibling .board.hxb
- * (at most 29,999 bytes including the header) from one snapshot. Valid older,
- * larger board files remain readable. A failed replacement preserves the
- * previous pair; if no previous files exist and the snapshot cannot fit, only
- * its full recording is retained and the save reports failure. */
-HEX_GLOVE_API int hex_partner_profile_save(HexPartnerHandle handle);
-/* If the canonical bound .hexprofile is absent, try its stem with .board.hxb,
- * .lossless.hxb, .q17-runtime.hxb, then .hxb. The path getter returns the canonical
- * save path. Existing corrupt files are errors. */
-HEX_GLOVE_API int hex_partner_profile_load(HexPartnerHandle handle);
-HEX_GLOVE_API int hex_partner_profile_path(HexPartnerHandle handle, char* output,
-                                           uint32_t capacity, uint32_t* required);
-/* Exact legacy UDP JSON mapping: channel 0 angles, 1 pose, 2 position,
- * 3 rotation. Call after tick with a fresh frame and caller-supplied UTC ms.
- * Returns bytes including NUL, or 0 on failure; query size with NULL,0. */
-HEX_GLOVE_API uint32_t hex_partner_encode_legacy_udp(HexPartnerHandle handle,
-    uint32_t channel, int64_t utc_ms, char* output, uint32_t capacity);
 
 #ifdef __cplusplus
 }

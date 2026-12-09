@@ -48,11 +48,41 @@ enum HexMocapRCaptureState {
 };
 typedef struct HexMocapRCaptureInfo {
     uint32_t struct_size;
-    int32_t state;
-    int32_t hand_mask;
-    float progress;
-    uint32_t fresh_hand_mask;
+    int32_t state; /**< HexMocapRCaptureState. Only COMPLETE commits the selected hands. */
+    int32_t hand_mask; /**< Fixed request mask: left=1, right=2, both=3. */
+    float progress; /**< 0..1. May hold at .99 while recovering samples. */
+    uint32_t fresh_hand_mask; /**< Hands that supplied evidence during this attempt, not current availability. */
 } HexMocapRCaptureInfo;
+
+enum HexMocapQuickRMode {
+    HEX_QUICK_R_AUTO = 0,          /**< Protect any trained hands in the request. */
+    HEX_QUICK_R_ENROLL = 1,        /**< New enrollment needs its own mounting reference. */
+    HEX_QUICK_R_REQUIRE_PROFILE = 2 /**< Every selected hand must have a trained zero. */
+};
+typedef struct HexMocapQuickRInput {
+    uint32_t struct_size;
+    int32_t ready_mask; /**< Hands with valid driver input. */
+    int32_t fresh_mask; /**< Updated within 500 ms. Live root and tip skew must be <=50 ms. */
+    int32_t after_countdown_mask; /**< Fresh hands observed at or after countdown_deadline. */
+    int32_t calibrated_mask; /**< Ready hands with an R zero. */
+    int32_t profile_mask; /**< Trained gesture zeros, including currently absent hands. */
+    int32_t needs_r_mask; /**< Session-wide requests latched by the pose check. */
+} HexMocapQuickRInput;
+
+enum HexMocapQuickRPoseState {
+    HEX_QUICK_R_WAITING = 0, /**< No hand requested, sampling, or incomplete pose input. */
+    HEX_QUICK_R_READY = 1, /**< All selected hands pass gesture preflight. */
+    HEX_QUICK_R_STRAIGHTEN = 2, /**< Straighten and hold still, then poll again. */
+    HEX_QUICK_R_MISSING = 3, /**< A selected hand has no valid R. */
+    HEX_QUICK_R_DRIFT = 4 /**< A selected hand has a latched request to repeat R. */
+};
+typedef struct HexMocapQuickRPose {
+    uint32_t struct_size;
+    int32_t state; /**< HexMocapQuickRPoseState for the selected hands. */
+    int32_t needs_r_mask; /**< All latched hands. Intersect with hand_mask to select affected hands. */
+    int32_t reference_mask; /**< Hands with independent session-local sensor references. */
+    uint32_t left_revision, right_revision; /**< Committed sensor references only. */
+} HexMocapQuickRPose;
 
 /** Separate, versioned diagnostics; HexMocapRCaptureInfo remains 20 bytes. */
 enum HexMocapRDiagnosticStage {

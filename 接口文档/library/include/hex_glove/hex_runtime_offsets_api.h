@@ -42,13 +42,7 @@ typedef struct HexRuntimeOffsetsOutput {
     int32_t dominant_finger;
     float thumb_weight;
 } HexRuntimeOffsetsOutput;
-HEX_GLOVE_API int hex_runtime_offsets_config_init(HexRuntimeOffsetsConfig* config);
-HEX_GLOVE_API int hex_runtime_offsets_validate_config(const HexRuntimeOffsetsConfig* config);
-HEX_GLOVE_API int hex_runtime_offsets_state_init(HexRuntimeOffsetsState* state);
-/* Applies current Gesture profile dictionary/settings and bilateral mirroring.
- * Both entries must be initialized. Parsing/validation is transactional. */
-HEX_GLOVE_API int hex_runtime_offsets_import_json(HexRuntimeOffsetsConfig config[2],const char* utf8,uint32_t bytes);
-HEX_GLOVE_API int hex_runtime_offsets_process(const HexRuntimeOffsetsConfig* config,HexRuntimeOffsetsState* state,const HexMocapDisplayPose* pose,const HexRuntimeOffsetsFrame* frame,HexRuntimeOffsetsOutput* output);
+
 #ifdef __cplusplus
 }
 #endif

@@ -55,7 +55,6 @@ typedef struct HexMocapOutputSyncStats {
     uint32_t queued_frames, history_samples[2], reserved;
 } HexMocapOutputSyncStats;
 
-HEX_GLOVE_API uint32_t hex_mocap_output_sync_get_revision(void);
 HEX_GLOVE_API int hex_mocap_output_sync_config_init(HexMocapOutputSyncConfig* config);
 HEX_GLOVE_API int hex_mocap_set_output_sync_config(HexMocapHandle handle, const HexMocapOutputSyncConfig* config);
 HEX_GLOVE_API int hex_mocap_get_output_sync_config(HexMocapHandle handle, HexMocapOutputSyncConfig* config);
@@ -67,9 +66,6 @@ HEX_GLOVE_API int hex_mocap_get_output_sync_config(HexMocapHandle handle, HexMoc
  * Repeated latest reads return the same output sequence. A slow consumer may
  * miss output ticks; the queue and skipped/dropped counters expose that fact. */
 HEX_GLOVE_API int hex_mocap_get_output_sync_frame(HexMocapHandle handle, HexMocapOutputSyncFrame* frame);
-HEX_GLOVE_API int hex_mocap_try_dequeue_output_sync_frame(HexMocapHandle handle, HexMocapOutputSyncFrame* frame);
-HEX_GLOVE_API int hex_mocap_get_output_sync_stats(HexMocapHandle handle, HexMocapOutputSyncStats* stats);
-HEX_GLOVE_API int hex_mocap_reset_output_sync(HexMocapHandle handle);
 
 #ifdef __cplusplus
 }

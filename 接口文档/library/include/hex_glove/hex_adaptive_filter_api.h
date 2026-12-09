@@ -25,10 +25,6 @@ typedef struct HexMocapAdaptiveFilterConfig {
     float velocity_tau_s,wrist_speed_deg_s,wrist_rise_s,wrist_release_s;
 } HexMocapAdaptiveFilterConfig;
 
-/* Initialize with struct_size=sizeof(HexMocapAdaptiveFilterConfig).
- * Returns 0 without modifying output when the pointer or size is invalid.
- */
-HEX_GLOVE_API int hex_mocap_adaptive_filter_config_init(HexMocapAdaptiveFilterConfig* config);
 /* Set validates the complete value before changing any session configuration.
  * Get requires struct_size; its incoming version is ignored.
  */
@@ -55,20 +51,10 @@ typedef struct HexMocapMicroJitterConfig {
     uint32_t struct_size,version,enabled;
     float response_angle_deg,quiet_multiplier;
 } HexMocapMicroJitterConfig;
-/* All return 1 on success, 0 on invalid arguments without modifying state or
- * output. Init/get require struct_size=sizeof(HexMocapMicroJitterConfig).
- */
-HEX_GLOVE_API int hex_mocap_micro_jitter_config_init(HexMocapMicroJitterConfig* config);
+
 HEX_GLOVE_API int hex_mocap_set_micro_jitter_config(HexMocapHandle handle,const HexMocapMicroJitterConfig* config);
 HEX_GLOVE_API int hex_mocap_get_micro_jitter_config(HexMocapHandle handle,HexMocapMicroJitterConfig* config);
-/* Automatic shared navigation-heading correction is enabled by default for
- * the current Unity M11 path. Runtime switch for integration/diagnostics;
- * enabled must be 0 or 1. A changed switch clears nuisance estimates only,
- * preserving physical R, calibration and adaptive-filter configuration.
- * The switch is not stored in profiles. Get requires a nonnull output.
- */
-HEX_GLOVE_API int hex_mocap_set_online_wrist_correction_enabled(HexMocapHandle handle,int enabled);
-HEX_GLOVE_API int hex_mocap_get_online_wrist_correction_enabled(HexMocapHandle handle,int* enabled);
+
 /* Stability implementation revision, independent of the base ABI version. */
 HEX_GLOVE_API uint32_t hex_mocap_get_stability_revision(void);
 

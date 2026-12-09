@@ -73,30 +73,6 @@ typedef struct HexAnglesSnapshot {
     uint32_t flex_hold_mask, spread_hold_mask, static_hold_mask, thumb_plane_valid;
 } HexAnglesSnapshot;
 
-HEX_GLOVE_API int hex_angles_config_init(HexAnglesConfig* config);
-HEX_GLOVE_API HexAnglesHandle hex_angles_create(void);
-HEX_GLOVE_API HexAnglesHandle hex_angles_clone(HexAnglesHandle handle);
-HEX_GLOVE_API void hex_angles_destroy(HexAnglesHandle handle);
-/* set_config resets all baselines and filters; callers recalibrate explicitly. */
-HEX_GLOVE_API int hex_angles_set_config(HexAnglesHandle handle, const HexAnglesConfig* config);
-HEX_GLOVE_API int hex_angles_get_config(HexAnglesHandle handle, HexAnglesConfig* config);
-HEX_GLOVE_API int hex_angles_reset(HexAnglesHandle handle, uint32_t hand_mask);
-HEX_GLOVE_API int hex_angles_calibrate(HexAnglesHandle handle, int hand, const HexMocapDisplayPose* pose);
-/* Optional wrist world rotation matches Unity rig.wrist; NULL uses palm. force
- * bypasses sample interval but does not allow time to go backwards. */
-HEX_GLOVE_API int hex_angles_update(HexAnglesHandle handle, int hand, const HexMocapDisplayPose* pose, const HexQuat* wrist_world, int force);
-HEX_GLOVE_API int hex_angles_get_snapshot(HexAnglesHandle handle, int hand, HexAnglesSnapshot* output);
-HEX_GLOVE_API int hex_angles_get_neutral(HexAnglesHandle handle, int hand, HexAnglesNeutral* output);
-HEX_GLOVE_API int hex_angles_set_neutral(HexAnglesHandle handle, int hand, const HexAnglesNeutral* neutral);
-HEX_GLOVE_API int hex_angles_thumb_ui_readout(const HexAnglesSnapshot* snapshot, int row, float mcp_deadzone_deg, float* degrees);
-HEX_GLOVE_API int hex_angles_closest_pinch(const HexAnglesSnapshot* snapshot, float threshold_mm, int* finger, float* distance_mm);
-/* Versioned named JSON fields; size query via output=NULL/capacity=0.
- * needed includes NUL. Decode requires all fields and applies atomically. */
-HEX_GLOVE_API int hex_angles_config_to_json(const HexAnglesConfig* config,char* output,uint32_t capacity,uint32_t* needed);
-HEX_GLOVE_API int hex_angles_config_from_json(const char* json,uint32_t size,HexAnglesConfig* config);
-HEX_GLOVE_API int hex_angles_neutral_to_json(const HexAnglesNeutral* neutral,char* output,uint32_t capacity,uint32_t* needed);
-HEX_GLOVE_API int hex_angles_neutral_from_json(const char* json,uint32_t size,HexAnglesNeutral* neutral);
-
 /* JointAngleHub geometry, separate from PreciseHandAngleCalculator: callers can
  * define any of the canonical 21 joints, customize axes/ROM, and choose the
  * three original spread geometries. Values retain Unity's world-space thumb
@@ -132,8 +108,7 @@ HEX_GLOVE_API int hex_angle_hub_config_init(HexAngleHubConfig* config);
 HEX_GLOVE_API int hex_angle_hub_state_init(HexAngleHubState* state);
 HEX_GLOVE_API int hex_angle_hub_calibrate(const HexAngleHubConfig* config, HexAngleHubState* state, const HexMocapDisplayPose* pose, const HexMocapVec3* camera_forward);
 HEX_GLOVE_API int hex_angle_hub_update(const HexAngleHubConfig* config, HexAngleHubState* state, const HexMocapDisplayPose* pose, float dt_seconds, const HexMocapVec3* camera_forward, const HexMocapVec3* nail_world_normal);
-HEX_GLOVE_API int hex_angle_joint_range(int joint_type, float* flexion_min, float* flexion_max, float* abduction_min, float* abduction_max);
-HEX_GLOVE_API int hex_angle_hub_sum_flexion(const HexAngleHubConfig* config, const HexAngleHubState* state, int finger, float* degrees);
+
 #ifdef __cplusplus
 }
 #endif
