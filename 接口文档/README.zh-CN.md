@@ -1,8 +1,9 @@
-# Qt 公开版 SDK 接入说明
+# 公开 SDK 接入说明
 
 | 要解决的问题 | 阅读入口 |
 | --- | --- |
 | 每个函数怎样传参、返回后应该查什么 | [125 项逐接口参数、返回值与状态](SDK_PARAMETERS.zh-CN.md) |
+| 接收器握手、校验错误、缺手和骨架静止 | [调试指南](DEBUGGING.zh-CN.md) |
 | 根据函数名立即查返回值 | [返回值速查](SDK_RESULTS.zh-CN.md) |
 | 状态字段中的整数和位掩码各表示什么 | [状态码字典](SDK_STATUS.zh-CN.md) |
 | 接入 Windows 正式 Qt 程序使用的模型辅助接口 | [独立 FBX 控件](QT_FBX.zh-CN.md) |

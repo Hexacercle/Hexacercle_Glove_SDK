@@ -1,80 +1,15 @@
-# Hexacercle 手套 SDK · 12.09 GitHub 公开版
+# Hexacercle 手套 SDK · 12.12 公开版 · 125 项
 
-SDK, API documentation, and C++/Python examples for Hexacercle motion capture gloves.
+手套主库公开 125 个 C 接口，包含设备连接、骨架读取、校准、角度、档案、动画、录制、回放与广播编码。Windows、Linux、Android 采用同一接口清单。本版更新无线接收器启动和串口解析，稳定性算法修订号为 `2026120403`。部署时按文件 SHA-256 核对实际库。
 
-Hexacercle 数据手套 SDK，提供设备接入接口、预编译动态库、中文开发文档及 C++ / Python 示例，帮助开发者读取双手骨骼与关节角数据，并接入自己的应用。
+- [接入说明](接口文档/README.zh-CN.md) · [逐接口参数手册](接口文档/SDK_PARAMETERS.zh-CN.md) · [返回值速查](接口文档/SDK_RESULTS.zh-CN.md) · [数值状态码字典](接口文档/SDK_STATUS.zh-CN.md) · [接口清单](接口文档/接口清单.txt)
+- [调试指南](接口文档/DEBUGGING.zh-CN.md) · [10 组示例与编译说明](examples/README.md) · [C/C++ 头文件](接口文档/library/include/hex_glove)
+- Windows 使用与应用编译器匹配的 x64 SDK。MinGW 使用 windows-x64，Visual Studio 使用 windows-x64-MSVC。Windows 的保留接口沿用原有导出序号。
+- Linux 提供 x64、ARM64、ARMv7hf。Android 提供 arm64-v8a、armeabi-v7a、x86、x86_64，原生库按 ABI 放到应用的 jniLibs 目录。
+- 随 Windows MSVC 包附独立 FBX 控件。控件配合 Qt 6.5.3 MSVC Release 使用。[Qt FBX 接入](接口文档/QT_FBX.zh-CN.md)
 
-## 相关 SDK
+正式 Qt 上位机请使用应用随附的 SDK。客户可用本包中的 Qt 查看器和 FBX 示例。
 
-触觉手套 SDK 提供以下开发版本：
+[触觉手套 SDK](https://fulai-sensing.github.io/glove) 可与本 SDK 配合使用。
 
-- **SDK**：https://fulai-sensing.github.io/glove
-
-可配合该仓库SDK使用。
-
-## 功能
-
-- 接收器连接、设备信息查询及连接状态诊断。
-- 双手每手 21 节点骨骼位置与旋转数据读取。
-- 手指关节角读取及角度零位校准。
-- 校准档案加载与管理。
-- 接收器自动搜索与重连工作流。
-- 通过示例导出带时间戳的 CSV / JSON Lines 数据。
-- MuJoCo 双手骨骼可视化示例。
-
-## 平台与接入方式
-
-| 项目 | 说明 |
-| --- | --- |
-| Linux | 提供 x64 `.so` 动态库 |
-| Windows | 提供 x64 DLL、MinGW 导入库及配套运行库 |
-| C++ | 示例使用 C++17 |
-| Python | 通过 `ctypes` 调用原生动态库 |
-| MuJoCo | 可选可视化示例，需要 NumPy、MuJoCo 和 GLFW |
-
-Windows 随包导入库适用于 MinGW，不能直接作为 MSVC 的 `.lib` 使用。应用程序、Python 与 SDK 动态库均需使用匹配的 64 位版本。
-
-## 快速开始
-
-1. 连接 Hexacercle 数据手套接收器，确认其串口名称。
-2. 选择对应平台的 SDK 动态库。
-3. 按接入指南准备环境，并使用匹配设备与佩戴状态的校准档案。
-4. 运行 Python 或 C++ 快速入门示例。
-5. 检查设备状态、跟踪状态及数据有效位，再使用骨骼和关节角数据。
-
-完整编译命令、运行参数和数据导出方法见 [示例运行指南](examples/README.md)。
-
-## 开发文档
-
-- [文档入口](接口文档/README.zh-CN.md)
-- [API 概览](接口文档/EXTERNAL_API.zh-CN.md)
-- [首次接入与调用指南](接口文档/EXTERNAL_INTEGRATION.zh-CN.md)
-- [函数参数手册](接口文档/EXTERNAL_API_PARAMETERS.zh-CN.md)
-- [自动搜索与重连工作流](接口文档/PARTNER_INTEGRATION.zh-CN.md)
-- [预编译库说明](接口文档/library/README.zh-CN.md)
-
-## 示例
-
-| 示例目录 | 内容 |
-| --- | --- |
-| `examples/python_quickstart/` | Python 快速入门 |
-| `examples/sdk_quickstart/` | C++ 快速入门 |
-| `examples/external_snapshot/` | Python / C++ 双手统一快照 |
-| `examples/partner_workflow/` | C++ 设备连接工作流 |
-| `examples/mujoco_sdk_skeleton/` | MuJoCo 骨骼可视化 |
-
-## 当前验证范围
-
-根据随包测试记录，部分示例已在 Ubuntu 22.04 x64 环境完成实机验证，详情见 [示例测试记录](examples/SDK_EXAMPLE_TEST_REPORT.zh-CN.md)。
-
-随包校准档案用于特定设备与佩戴状态；使用其他设备时，应替换为自己的匹配档案。
-
-## 许可说明
-
-本仓库包含示例源码、接口头文件及 SDK 预编译库，未包含核心 SDK 的完整实现源码。
-
-许可证及 SDK 二进制使用、分发条款将单独补充。
-
-## 问题反馈
-
-请通过本仓库的 Issues 提交问题，并附上操作系统、Python 或编译器版本、运行的示例及相关错误日志。
+[下载仓库 ZIP](https://github.com/Hexacercle/Hexacercle_Glove_SDK/archive/refs/heads/main.zip) 后解压，即可从包根目录运行示例。

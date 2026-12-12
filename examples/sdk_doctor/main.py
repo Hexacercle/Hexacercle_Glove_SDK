@@ -1,5 +1,6 @@
 """Diagnose SDK loading, serial ports, received frames and connection faults."""
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -22,7 +23,7 @@ def main():
     report = {}
     with open_session(args) as (session, library):
         report.update(library=str(library), ports=session.ports(),
-                      profile_imported=bool(args.profile))
+                      profile_imported=bool(args.profile), library_sha256=sha256(library.read_bytes()).hexdigest())
         observed = 0
         events = []
         live = bool(args.receiver or args.port or args.wired) and not args.check
@@ -42,6 +43,7 @@ def main():
             port_error_stage=status.port_error_stage, platform_error_code=status.platform_error_code,
             observed_hand_mask=observed, bytes=received.bytes, frames=received.frames,
             checksum_mismatches=received.checksum_mismatches, framing_errors=received.framing_errors,
+            rotations=dict(zip(('left_root','left_tip','right_root','right_tip'), received.rotations)),
             events=events,
         )
     output = json.dumps(report, ensure_ascii=False, indent=2)
