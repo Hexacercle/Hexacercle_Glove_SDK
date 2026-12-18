@@ -1,7 +1,14 @@
-# 示例验证记录 · 12.12
+# 12.18 公开 SDK 示例验证记录
 
-- 两套 Windows 库通过 125 项全接口链接、C/C++ 入门、Python 自检及校准档离线导入。MSVC 版还通过 Qt 查看器和 FBX 嵌入示例自检。
-- Linux x64 在虚拟机中运行了全接口加载检查与 C 快速入门。Linux ARM 与 Android 四种 ABI 完成了 125 项交叉链接检查。
-- 实体手套、原生 ARM 板及 Android USB Host 仍需实机验证。
+本版九套主库各导出 125 项 C 接口。按[平台与依赖](../接口文档/library/README.zh-CN.md)选择库。使用自己的手套和校准档案进行联机检查，公开包不附个人档案。
 
-[运行示例](README.md) · [调试指南](../接口文档/DEBUGGING.zh-CN.md)
+| 环境 | 本版完成的检查 |
+| --- | --- |
+| Windows x64，MinGW 和 MSVC | 验证 125 项链接、导出序号和 DLL 实际加载路径。运行 C 快速入门、C++ 连接工作流自测、Python 入门、外部快照及 MuJoCo 离线检查。自检工具另验证了本地测试档案的导入 |
+| Windows x64，MSVC | Qt 骨骼查看器及 FBX 控件嵌入示例通过离线自测 |
+| Linux x64 | 在无网络的 Linux 虚拟机内运行 125 项接口加载检查及 C 快速入门 |
+| Linux ARM64、ARMv7hf 和 Android 四种 ABI | 核对主库架构和导出名称，对所有接口完成交叉链接。Android 主库的加载段按 16 KiB 对齐 |
+
+首页提到的 Ubuntu 22.04 实机验证属于历史记录。本次未连接实体手套，也未在 Ubuntu 实机、原生 ARM 板或 Android 设备上复测。离线检查不覆盖 USB 权限、串口时序和实际佩戴效果。
+
+[运行示例](README.md) · [连接与 R 校准排障](../接口文档/DEBUGGING.zh-CN.md) · [接口清单](../接口文档/接口清单.txt)

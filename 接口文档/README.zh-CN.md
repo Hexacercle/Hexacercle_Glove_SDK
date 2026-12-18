@@ -3,7 +3,9 @@
 | 要解决的问题 | 阅读入口 |
 | --- | --- |
 | 每个函数怎样传参、返回后应该查什么 | [125 项逐接口参数、返回值与状态](SDK_PARAMETERS.zh-CN.md) |
+| 重新佩戴后如何校准、何时可以使用新零位 | [平掌 R 采集](#flat-r) · [诊断步骤](DEBUGGING.zh-CN.md#r-debug) |
 | 接收器握手、校验错误、缺手和骨架静止 | [调试指南](DEBUGGING.zh-CN.md) |
+| 按左右手读取型号、尺码和产品枚举 | [手套型号与尺码](#glove-model) |
 | 根据函数名立即查返回值 | [返回值速查](SDK_RESULTS.zh-CN.md) |
 | 状态字段中的整数和位掩码各表示什么 | [状态码字典](SDK_STATUS.zh-CN.md) |
 | 接入 Windows 正式 Qt 程序使用的模型辅助接口 | [独立 FBX 控件](QT_FBX.zh-CN.md) |
@@ -16,6 +18,52 @@
 3. 用单调毫秒时钟调用 hex_partner_connect，随后在同一线程持续调用 hex_partner_tick；用 hex_partner_get_status 读取当前状态。phase、operation_state、last_error 是三个不同的字段。连接受理后仍需等待有效手数据。
 4. fresh_hand_mask 的第 0 位对应左手，第 1 位对应右手。用 hex_mocap_get_display_pose 获取目标手姿态，只使用 valid_mask 对应的骨骼槽；实时跟踪另看 tracked_mask。
 5. 结束时断开连接，依次销毁 partner、mocap、glove。关闭源会话前先处理所有借用该句柄的组件。
+
+<a id="flat-r"></a>
+## 平掌 R 采集
+
+R 用平掌姿态建立参考零位。先等目标手有连续输入，再让使用者伸直手指、保持手掌平稳。调用时用 `hand_mask` 选择左手（1）、右手（2）或双手（3）。只接一只手时就选该侧。
+
+| 何时使用 | 启动函数 | 时长范围 |
+| --- | --- | --- |
+| 至少一只目标手有手势档案，想保留其手指参考 | [受保护的档案 R](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_guarded_profile_r) | 0.5 至 10 秒 |
+| 没有档案，或需要按新佩戴位置重建安装零位 | [重新佩戴 R](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_r_capture_remount) | 0.05 至 10 秒。建议从 2 秒开始 |
+
+12.18 改进了双手受保护采集。两手可以先后稳定，先稳定的一侧须用新帧再次确认。轻微抖动或平掌偏差有机会在本轮内恢复。请保持双手平展，等所有选中手一起提交。仅一侧有手势档案时，另一侧按普通平掌采集。
+
+在已连接的会话上，用同一线程执行以下步骤。
+
+1. 点击校准时只调用一次 `start_flat_r`。返回 0 时先查诊断。返回 1 时继续采集。
+2. 持续调用 [hex_partner_tick](SDK_PARAMETERS.zh-CN.md#hex_partner_tick)，每次更新后用 `read_flat_r` 读取状态。状态读取成功后再看 `info.state`。
+3. `state=1` 时继续等待。**只有 `state=2` 才能使用新零位。** `state=3` 时调用 `read_r_error`，记录 `stage`、`reason` 和 `failed_hand`。`state=4` 表示已取消。
+
+~~~c
+#include "hex_glove/hex_mocap_api.h"
+
+/* 用户发起校准时调用一次。mask 为 1、2 或 3。 */
+int start_flat_r(HexMocapHandle h, int mask) {
+    if (hex_mocap_get_profile_zero_mask(h) & mask)
+        return hex_mocap_start_guarded_profile_r(h, mask, 2.0f);
+    return hex_mocap_start_r_capture_remount(h, mask, 2.0f);
+}
+
+/* 每次更新会话后读取。返回值只表示能否读到状态。 */
+int read_flat_r(HexMocapHandle h, HexMocapRCaptureInfo *info) {
+    if (!info) return 0;
+    info->struct_size = sizeof(*info);
+    return hex_mocap_get_r_capture_info(h, info);
+}
+
+/* 受理失败或 state 为 3 时，在重试前读取。 */
+int read_r_error(HexMocapHandle h, HexMocapRCaptureDiagnostic *d) {
+    if (!d) return 0;
+    d->struct_size = sizeof(*d);
+    d->version = 1;
+    return hex_mocap_get_r_capture_diagnostic(h, d);
+}
+~~~
+
+以上三个辅助函数由示例定义。调用者将 `HexMocapRCaptureInfo` 和 `HexMocapRCaptureDiagnostic` 结构清零后传入，读取函数返回 0 时丢弃本次输出。使用 [R 状态表](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)和[调试指南](DEBUGGING.zh-CN.md#r-debug)定位停在 99%、缺手与姿态偏差。
 
 ## 正确处理事件轮询
 
@@ -41,3 +89,26 @@ int poll_one_event(HexPartnerHandle partner, uint32_t *cursor) {
 ## 档案点表与两次调用
 
 首次调用 hex_mocap_profile_points_json 时传入空输出指针、容量 0 及有效的 required_size 指针。成功后按返回的字节数分配缓存，再次调用，只有第二次成功才读取文本。这里函数返回 1 表示成功，所需长度在输出参数中。广播编码函数则直接返回字节数，含末尾 NUL。两者可在[返回值速查](SDK_RESULTS.zh-CN.md)分别核对。
+
+
+<a id="glove-model"></a>
+## 读取手套型号和尺码
+
+连接成功后，在已有手套句柄上调用 [hex_glove_get_hardware_info](SDK_PARAMETERS.zh-CN.md#hex_glove_get_hardware_info)。左手传 0，右手传 1。请同步替换主库和头文件，避免把旧库未填写的字节误读为普通款。
+
+```c
+#include "hex_glove/hex_runtime_api.h"
+#include <stdio.h>
+
+void print_glove(HexGloveHandle glove, int hand) {
+    HexGloveHardwareInfo hw = {0};
+    hw.struct_size = sizeof(hw);
+    if (hex_glove_get_hardware_info(glove, hand, &hw) && hw.valid) {
+        printf("model=%d layout=%d size=%d\n", hw.glove_model, hw.layout, hw.glove_size);
+    }
+}
+```
+
+`valid` 只说明版本字段有效。`glove_model` 为 0 时按 `layout` 的 7 或 11 区分 M7、M11，1 和 2 分别表示 M11 Pro Q 版和 F 版。`glove_size` 的 0、1、2、3 分别对应 S、M、L、XL。两个字段独立判断，未知值为 -1。硬件报告不足 18 字节时两项均为 -1。
+
+如需显示设备快照中的产品名称，按 [产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine) 解读 `product_left` 和 `product_right`。型号缺失时，快照可能仍根据布局返回 M7 或 M11。用 [型号字段](SDK_STATUS.zh-CN.md#HexGloveModel) 确认设备实际报告的型号。

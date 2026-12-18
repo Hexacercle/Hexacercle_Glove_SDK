@@ -79,7 +79,8 @@
 | port_error_stage | 1 | 端口参数或双口组合无效 |
 | port_error_stage | 2 | 操作系统打开端口失败 |
 | port_error_stage | 3 | 设置串口参数失败 |
-| port_error_stage | 4 | 启动命令、清空输入或 ID 请求写入失败 |
+| port_error_stage | 4 | 清空输入、启动命令或 ID 请求失败。无线握手读写失败、超时前未收到有效通道回复也归入此阶段，系统码可能为 0。可选 ID 单独超时仍可启动 |
+| port_error_stage | 5 | 未能启动接收线程。检查系统资源与线程限制 |
 | platform_error_code | 平台原值 | Windows 常见 2/3 为文件或路径不存在，5 为拒绝访问，32 为共享冲突。Linux 常见 2/19 为找不到文件或设备，1/13 为权限不足，16 为忙。 |
 
 <a id="playback"></a>
@@ -215,7 +216,7 @@ HexPartnerStatus.last_error / operation_error、HexPartnerEvent.error。 [声明
 | 16 | `HEX_PARTNER_PORT_NOT_FOUND` | 找不到串口 |
 | 17 | `HEX_PARTNER_PORT_ACCESS_DENIED` | 访问被拒或端口被占用 |
 | 18 | `HEX_PARTNER_PORT_CONFIG_FAILED` | 串口配置失败 |
-| 19 | `HEX_PARTNER_START_COMMAND_FAILED` | 启动设备时发送命令失败 |
+| 19 | `HEX_PARTNER_START_COMMAND_FAILED` | 启动或无线握手失败，查看[端口阶段 4](#port-stage) |
 | 20 | `HEX_PARTNER_STREAM_COMMAND_FAILED` | 发送开流或停流命令失败 |
 
 <a id="HexPartnerEventKind"></a>
@@ -486,6 +487,10 @@ HexMocapRCaptureInfo.state。 [声明](library/include/hex_glove/mocap_driver.h)
 | 3 | `HEX_MOCAP_R_FAILED` | 本次采集失败 |
 | 4 | `HEX_MOCAP_R_CANCELLED` | 本次采集已取消 |
 
+`HexMocapRCaptureInfo.hand_mask` 在本轮内固定。`fresh_hand_mask` 记录本轮哪些手提供过采样数据。两者的左手位为 1，右手位为 2。判断当前输入请查 `HexPartnerStatus.fresh_hand_mask`。
+
+`progress` 表示时间进度。恢复采样时可能停在 0.99，等新帧时也可能已到 1.0。以 `state` 判断结果。失败或取消不提交本轮的新零位。参见[调用示例](README.zh-CN.md#flat-r)和[诊断步骤](DEBUGGING.zh-CN.md#r-debug)。
+
 <a id="HexMocapQuickRMode"></a>
 ## HexMocapQuickRMode
 
@@ -529,7 +534,7 @@ HexMocapRCaptureDiagnostic.stage。 [声明](library/include/hex_glove/mocap_dri
 <a id="HexMocapRDiagnosticReason"></a>
 ## HexMocapRDiagnosticReason
 
-HexMocapRCaptureDiagnostic.reason。 [声明](library/include/hex_glove/mocap_driver.h)
+`HexMocapRCaptureDiagnostic.reason` 对应具体原因。用 [stage](#HexMocapRDiagnosticStage) 确定失败环节。`failed_hand` 为 -1 时未指定手侧，0 为左手，1 为右手。 [声明](library/include/hex_glove/mocap_driver.h)
 
 | 数值 | C 常量 | 中文含义 |
 | ---: | --- | --- |
@@ -602,6 +607,18 @@ HexMocapRCaptureDiagnostic.reason。 [声明](library/include/hex_glove/mocap_dr
 | 7 | `HEX_GLOVE_LAYOUT_SEVEN` | 7 传感器 |
 | 11 | `HEX_GLOVE_LAYOUT_ELEVEN` | 11 传感器 |
 
+<a id="HexGloveModel"></a>
+## HexGloveModel
+
+`HexGloveHardwareInfo.glove_model` 的定义见 [types.h](library/include/hex_glove/types.h)。参见[读取示例](README.zh-CN.md#glove-model)。
+
+| 数值 | C 常量 | 含义 |
+| ---: | --- | --- |
+| -1 | `HEX_GLOVE_MODEL_UNKNOWN` | 型号缺失或不支持 |
+| 0 | `HEX_GLOVE_MODEL_STANDARD` | 普通款，根据 `layout` 区分 M7 和 M11 |
+| 1 | `HEX_GLOVE_MODEL_M11_PRO_Q` | M11 Pro Q 版 |
+| 2 | `HEX_GLOVE_MODEL_M11_PRO_F` | M11 Pro F 版 |
+
 <a id="HexGloveProductLine"></a>
 ## HexGloveProductLine
 
@@ -610,5 +627,7 @@ HexMocapRCaptureDiagnostic.reason。 [声明](library/include/hex_glove/mocap_dr
 | 数值 | C 常量 | 中文含义 |
 | ---: | --- | --- |
 | 0 | `HEX_GLOVE_PRODUCT_UNKNOWN` | 产品未知 |
+| 1 | `HEX_GLOVE_PRODUCT_M11_PRO_Q` | M11 Pro Q 版 |
+| 2 | `HEX_GLOVE_PRODUCT_M11_PRO_F` | M11 Pro F 版 |
 | 7 | `HEX_GLOVE_PRODUCT_M7` | M7 |
 | 11 | `HEX_GLOVE_PRODUCT_M11` | M11 |

@@ -599,7 +599,7 @@ int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot*
 | 参数 | C 类型 | 方向 | 说明 |
 | --- | --- | --- | --- |
 | `handle` | `HexGloveHandle` | 输入 | 手套句柄，由调用者持有。 |
-| `out` | `HexGloveDeviceSnapshot*` | 输出 | 手套设备状态快照。调用前为带 struct_size 的结构填写 sizeof(*out)；成功后读取。 |
+| `out` | `HexGloveDeviceSnapshot*` | 输出 | 成功后读取 `product_left` 和 `product_right`。参见[产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine)。 |
 
 **返回值**　1 已复制设备快照；0 句柄或输出指针无效。
 
@@ -703,7 +703,7 @@ int hex_mocap_auto_geometry_skip(HexMocapHandle handle);
 <a id="hex_mocap_cancel_r"></a>
 ### `hex_mocap_cancel_r`
 
-取消 R 采样。
+取消当前 R 采集并保留上次已提交的零位。已完成的采集不会回退。
 
 ```c
 int hex_mocap_cancel_r(HexMocapHandle handle);
@@ -713,9 +713,9 @@ int hex_mocap_cancel_r(HexMocapHandle handle);
 | --- | --- | --- | --- |
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 已处理。采集中取消会进入状态 4。0 句柄无效。
 
-**状态判读**　轮询 hex_mocap_get_r_capture_info；失败时以 hex_mocap_get_r_capture_diagnostic 的 stage 和 reason 定位。[R 状态](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)、[R 诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason)。
+**状态判读**　[平掌 R 调用示例](README.zh-CN.md#flat-r) · [状态与进度](SDK_STATUS.zh-CN.md#HexMocapRCaptureState) · [诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason) · [排查步骤](DEBUGGING.zh-CN.md#r-debug)
 
 <a id="hex_mocap_contact_recapture"></a>
 ### `hex_mocap_contact_recapture`
@@ -1039,7 +1039,7 @@ int hex_mocap_get_pip_priority_config(HexMocapHandle handle,int finger,float* ou
 <a id="hex_mocap_get_profile_r_changed_mask"></a>
 ### `hex_mocap_get_profile_r_changed_mask`
 
-读取此次档案 R 变化的手。
+在受保护 R 成功后，读取实际改变手指局部安装参考的手。仅对齐手掌或将角度读数归零时可返回 0。
 
 ```c
 int hex_mocap_get_profile_r_changed_mask(HexMocapHandle handle);
@@ -1049,14 +1049,14 @@ int hex_mocap_get_profile_r_changed_mask(HexMocapHandle handle);
 | --- | --- | --- | --- |
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 
-**返回值**　位掩码。1 左手，2 右手，3 双手，0 表示空集合。
+**返回值**　1 左、2 右、3 双手。0 表示无变化、本轮未完成或句柄为空。先确认 `state=2`。
 
 **状态判读**　返回值本身是手掩码。[手掩码](SDK_STATUS.zh-CN.md#HexMocapHandMask)。
 
 <a id="hex_mocap_get_profile_zero_mask"></a>
 ### `hex_mocap_get_profile_zero_mask`
 
-读取已有档案零位的手。
+读取已完成手势校准或导入手势档案的手。单独采集平掌 R 不会创建完整手势档案。
 
 ```c
 int hex_mocap_get_profile_zero_mask(HexMocapHandle handle);
@@ -1066,14 +1066,14 @@ int hex_mocap_get_profile_zero_mask(HexMocapHandle handle);
 | --- | --- | --- | --- |
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 
-**返回值**　位掩码。1 左手，2 右手，3 双手，0 表示空集合。
+**返回值**　1 左、2 右、3 双手。0 表示没有档案零位或句柄为空。
 
 **状态判读**　返回值本身是手掩码。[手掩码](SDK_STATUS.zh-CN.md#HexMocapHandMask)。
 
 <a id="hex_mocap_get_r_capture_diagnostic"></a>
 ### `hex_mocap_get_r_capture_diagnostic`
 
-读取 R 采样阶段及失败原因。
+启动被拒或本轮失败后，在重试前读取诊断。`stage` 是所处环节，`reason` 是原因，`failed_hand` 为 -1、0、1 时分别代表未指定、左手、右手。
 
 ```c
 int hex_mocap_get_r_capture_diagnostic(HexMocapHandle handle, HexMocapRCaptureDiagnostic* diagnostic);
@@ -1084,14 +1084,14 @@ int hex_mocap_get_r_capture_diagnostic(HexMocapHandle handle, HexMocapRCaptureDi
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `diagnostic` | `HexMocapRCaptureDiagnostic*` | 输出 | R 校准的 stage、reason、失败手和样本证据。调用前为带 struct_size 的结构填写 sizeof(*diagnostic)；成功后读取。调用前另设 version=1。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 读到诊断。0 句柄、输出指针、结构大小或版本无效。传入 `version=1`。
 
-**状态判读**　轮询 hex_mocap_get_r_capture_info；失败时以 hex_mocap_get_r_capture_diagnostic 的 stage 和 reason 定位。[R 状态](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)、[R 诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason)。
+**状态判读**　[平掌 R 调用示例](README.zh-CN.md#flat-r) · [状态与进度](SDK_STATUS.zh-CN.md#HexMocapRCaptureState) · [诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason) · [排查步骤](DEBUGGING.zh-CN.md#r-debug)
 
 <a id="hex_mocap_get_r_capture_info"></a>
 ### `hex_mocap_get_r_capture_info`
 
-读取 R 采样进度和状态。
+读取本轮手掩码、状态和进度。持续调用 `hex_partner_tick` 推进采样。`fresh_hand_mask` 只说明本轮哪些手提供过样本。
 
 ```c
 int hex_mocap_get_r_capture_info(HexMocapHandle handle, HexMocapRCaptureInfo* info);
@@ -1102,9 +1102,9 @@ int hex_mocap_get_r_capture_info(HexMocapHandle handle, HexMocapRCaptureInfo* in
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `info` | `HexMocapRCaptureInfo*` | 输出 | R 采集的状态、手掩码和 0–1 进度。调用前为带 struct_size 的结构填写 sizeof(*info)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 读取成功，0 句柄、指针或结构大小无效。仅 `state=2` 表示采集已提交。
 
-**状态判读**　轮询 hex_mocap_get_r_capture_info；失败时以 hex_mocap_get_r_capture_diagnostic 的 stage 和 reason 定位。[R 状态](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)、[R 诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason)。
+**状态判读**　[平掌 R 调用示例](README.zh-CN.md#flat-r) · [状态与进度](SDK_STATUS.zh-CN.md#HexMocapRCaptureState) · [诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason) · [排查步骤](DEBUGGING.zh-CN.md#r-debug)
 
 <a id="hex_mocap_get_skeleton_definition"></a>
 ### `hex_mocap_get_skeleton_definition`
@@ -1428,7 +1428,7 @@ int hex_mocap_seven_step_get_state(HexMocapHandle handle, HexMocapSevenStepState
 <a id="hex_mocap_start_guarded_profile_r"></a>
 ### `hex_mocap_start_guarded_profile_r`
 
-使用档案保护约束执行 R。
+按手势档案校验平掌，保留拇指安装参考。至少一只目标手需有档案零位，否则拒绝启动并报告原因 13。双手请求中无档案的一侧按普通平掌采集。
 
 ```c
 int hex_mocap_start_guarded_profile_r(HexMocapHandle handle,int hand_mask,float seconds);
@@ -1440,14 +1440,14 @@ int hex_mocap_start_guarded_profile_r(HexMocapHandle handle,int hand_mask,float 
 | `hand_mask` | `int` | 输入 | 参与操作的手，1 左、2 右、3 双手。 |
 | `seconds` | `float` | 输入 | R 参考采集时长，单位秒。允许 0.5–10 秒。 |
 
-**返回值**　1 请求已接受，0 拒绝。最终结果须再查询对应状态。
+**返回值**　1 已受理，0 拒绝。已有采集时重复启动会保留原请求。所有选中手同时提交，结果查 `state`。
 
-**状态判读**　轮询 hex_mocap_get_r_capture_info；失败时以 hex_mocap_get_r_capture_diagnostic 的 stage 和 reason 定位。[R 状态](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)、[R 诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason)。
+**状态判读**　[平掌 R 调用示例](README.zh-CN.md#flat-r) · [状态与进度](SDK_STATUS.zh-CN.md#HexMocapRCaptureState) · [诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason) · [排查步骤](DEBUGGING.zh-CN.md#r-debug)
 
 <a id="hex_mocap_start_r_capture_remount"></a>
 ### `hex_mocap_start_r_capture_remount`
 
-开始重新佩戴 R 采样。
+重新佩戴后按当前平掌重建安装零位，保留个人动作范围。需要重建拇指安装参考时也可使用。时长达到 0.5 秒时筛选稳定样本。
 
 ```c
 int hex_mocap_start_r_capture_remount(HexMocapHandle handle, int hand_mask, float seconds);
@@ -1459,9 +1459,9 @@ int hex_mocap_start_r_capture_remount(HexMocapHandle handle, int hand_mask, floa
 | `hand_mask` | `int` | 输入 | 参与操作的手，1 左、2 右、3 双手。 |
 | `seconds` | `float` | 输入 | R 参考采集时长，单位秒。允许 0.05–10 秒。 |
 
-**返回值**　1 请求已接受，0 拒绝。最终结果须再查询对应状态。
+**返回值**　1 已受理，0 拒绝。持续更新并读取 `hex_mocap_get_r_capture_info`，等待 `state=2`。
 
-**状态判读**　轮询 hex_mocap_get_r_capture_info；失败时以 hex_mocap_get_r_capture_diagnostic 的 stage 和 reason 定位。[R 状态](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)、[R 诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason)。
+**状态判读**　[平掌 R 调用示例](README.zh-CN.md#flat-r) · [状态与进度](SDK_STATUS.zh-CN.md#HexMocapRCaptureState) · [诊断原因](SDK_STATUS.zh-CN.md#HexMocapRDiagnosticReason) · [排查步骤](DEBUGGING.zh-CN.md#r-debug)
 
 <a id="m-hex_partner_api"></a>
 ## 连接、事件与流控制
@@ -2310,7 +2310,7 @@ int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity
 <a id="hex_glove_get_hardware_info"></a>
 ### `hex_glove_get_hardware_info`
 
-读取已解析硬件信息。
+读取该手最近一次硬件报告。参见[手套型号和尺码](README.zh-CN.md#glove-model)。
 
 ```c
 int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareInfo* info);
@@ -2324,7 +2324,7 @@ int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareI
 
 **返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
 
-**状态判读**　读取 info.valid，再检查传感器标定等级和 all_sys_mag_ready。[布尔标记和标定等级](SDK_STATUS.zh-CN.md#booleans)。
+**状态判读**　`info.valid` 表示版本字段有效。[型号](SDK_STATUS.zh-CN.md#HexGloveModel)和尺码各自以 -1 表示未知。用 `info.revision` 判断报告是否有更新，另查传感器标定等级和 `all_sys_mag_ready`。[布尔标记和标定等级](SDK_STATUS.zh-CN.md#booleans)。
 
 <a id="hex_glove_list_ports"></a>
 ### `hex_glove_list_ports`

@@ -19,9 +19,19 @@ typedef enum HexGloveImuLayout {
     HEX_GLOVE_LAYOUT_ELEVEN = 11
 } HexGloveImuLayout;
 
-/** Product line hint: 0=unknown, 7=M7, 11=M11. */
+/** High nibble of Adjust byte 17. Standard includes legacy size-only reports. */
+typedef enum HexGloveModel {
+    HEX_GLOVE_MODEL_UNKNOWN = -1,
+    HEX_GLOVE_MODEL_STANDARD = 0,
+    HEX_GLOVE_MODEL_M11_PRO_Q = 1,
+    HEX_GLOVE_MODEL_M11_PRO_F = 2
+} HexGloveModel;
+
+/** Product line hint after resolving the standard model using the IMU layout. */
 typedef enum HexGloveProductLine {
     HEX_GLOVE_PRODUCT_UNKNOWN = 0,
+    HEX_GLOVE_PRODUCT_M11_PRO_Q = 1,
+    HEX_GLOVE_PRODUCT_M11_PRO_F = 2,
     HEX_GLOVE_PRODUCT_M7 = 7,
     HEX_GLOVE_PRODUCT_M11 = 11
 } HexGloveProductLine;
@@ -32,7 +42,8 @@ enum { HEX_GLOVE_HW_CHECK_BYTES = 18 };
  * One-shot device meta for Unity UI / environment check.
  * hw_check_* bytes: [0]=firmware major,[1]=firmware minor,[2]=hardware major,
  * [3]=hardware minor,[4..5]=device code ASCII.
- * Firmware minor odd means M11 and even means M7 when the report is complete.
+ * [17] is the original packed model/size byte. Short reports are zero-padded.
+ * Use hex_glove_get_hardware_info to distinguish missing data from standard S.
  */
 typedef struct HexGloveDeviceSnapshot {
     int32_t left_enabled;

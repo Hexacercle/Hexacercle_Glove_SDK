@@ -30,7 +30,7 @@ MinGW 请使用 Ninja 和 MinGW x64 工具链。Linux 可运行 `cmake -S exampl
 
 ## Python
 
-使用 64 位 Python 3.8 或更新版本。默认加载本机架构的随包主库，也可用 `--lib` 指定路径。自检默认只读取库和串口列表。实时示例可指定接收器、使用 `--wired LEFT RIGHT` 或自动搜索接收器。连接后需要有效的新鲜跟踪帧才能输出骨架。角度 CSV 还需要当前帧具备有效角度零位。
+使用与动态库架构一致的 Python 3.8 或更新版本。Windows x64 请用 64 位 Python。默认加载本机架构的随包主库，也可用 `--lib` 指定路径。自检默认只读取库和串口列表。实时示例可指定接收器、使用 `--wired LEFT RIGHT` 或自动搜索接收器。连接后需要有效的新鲜跟踪帧才能输出骨架。角度 CSV 还需要当前帧具备有效角度零位。
 
 ```text
 python examples/sdk_doctor/main.py
@@ -42,7 +42,7 @@ python examples/mujoco_sdk_skeleton/main.py --check
 
 双手快照将最新有效骨架写入 `poses/left.json` 或 `poses/right.json`，可作为含 URDF 版本中转换脚本的输入。运行 MuJoCo 窗口需要 `numpy` 和 `mujoco`，使用 `python examples/mujoco_sdk_skeleton/main.py --port COM3`。离线 `--check` 可验证 SDK 和骨架文件，无需安装图形依赖。
 
-当前示例通过公开的 `hex_partner_*` 和动捕接口读取硬件、姿态与角度。离线档案检查调用 `hex_mocap_profile_import`。旧版用于生成板端档案的工具可从 12.08 SDK 使用。
+当前示例通过公开的 `hex_partner_*` 和动捕接口读取硬件、姿态与角度。离线档案检查调用 `hex_mocap_profile_import`。
 
 ## Qt
 

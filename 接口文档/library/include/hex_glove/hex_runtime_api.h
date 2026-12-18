@@ -44,9 +44,12 @@ typedef struct HexGloveHardwareInfo {
     uint8_t hardware_major,hardware_minor,software_major,software_minor;
     char device_code[3];
     uint8_t sensor_sys[11],sensor_gyro[11],sensor_acc[11],sensor_mag[11];
+    int8_t glove_model; /* HexGloveModel. Uses the existing padding before revision. */
     uint64_t revision;
 } HexGloveHardwareInfo;
-
+/* Adjust[17] = (glove_model << 4) | glove_size (0 S, 1 M, 2 L, 3 XL).
+ * Missing or unsupported values are -1 independently. valid covers the version
+ * bytes only. For STANDARD use layout (7 or 11) to distinguish M7 from M11. */
 HEX_GLOVE_API int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareInfo* info);
 
 HEX_GLOVE_API int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity);
