@@ -608,7 +608,7 @@ int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot*
 <a id="hex_glove_get_raw_hand_frame"></a>
 ### `hex_glove_get_raw_hand_frame`
 
-读取单手原始帧并检查 root_live 和 tip_live。
+读取单手传感器原始帧。21 节点骨架请用 [hex_mocap_get_display_pose](#hex_mocap_get_display_pose)。
 
 ```c
 int hex_glove_get_raw_hand_frame(HexGloveHandle handle, int hand, HexGloveRawHandFrame* out_frame);
@@ -620,14 +620,14 @@ int hex_glove_get_raw_hand_frame(HexGloveHandle handle, int hand, HexGloveRawHan
 | `hand` | `int` | 输入 | 手侧，0 左手、1 右手。 |
 | `out_frame` | `HexGloveRawHandFrame*` | 输出 | 指定手原始传感器帧。调用前为带 struct_size 的结构填写 sizeof(*out_frame)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制快照，两路均无实时输入时也可返回 1。0 表示句柄、手侧、指针或结构大小无效。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　`root_live`、`tip_live` 表示读取时对应通道最近约 2000 毫秒内收到过旋转数据。要判断是否更新，请分别比较 `root_timestamp_ms`、`tip_timestamp_ms` 及各自的 `root_sequence`、`tip_sequence`。
 
 <a id="hex_glove_get_receive_diagnostics"></a>
 ### `hex_glove_get_receive_diagnostics`
 
-读取接收统计。
+读取接收统计快照。在同一会话比较两次计数的增量。
 
 ```c
 int hex_glove_get_receive_diagnostics(HexGloveHandle handle, HexGloveReceiveDiagnostics* out);
@@ -638,9 +638,9 @@ int hex_glove_get_receive_diagnostics(HexGloveHandle handle, HexGloveReceiveDiag
 | `handle` | `HexGloveHandle` | 输入 | 手套句柄，由调用者持有。 |
 | `out` | `HexGloveReceiveDiagnostics*` | 输出 | 接收统计和时间诊断快照。调用前为带 struct_size 的结构填写 sizeof(*out)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制统计，即使尚未收包。0 表示句柄、指针或结构大小无效。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　`bytes` 为接收字节数，`frames` 包括握手等协议帧。`rotations[0..3]` 依次对应左指根、左指尖、右指根、右指尖。参见[接收计数排障](DEBUGGING.zh-CN.md#frame-debug)。
 
 <a id="hex_glove_get_wired_open_mask"></a>
 ### `hex_glove_get_wired_open_mask`
@@ -868,7 +868,7 @@ int hex_mocap_get_contact_trajectory(HexMocapHandle handle,int hand,int finger,H
 <a id="hex_mocap_get_display_pose"></a>
 ### `hex_mocap_get_display_pose`
 
-读取显示姿态并检查 valid_mask 和 tracked_mask。
+读取每手 21 节点骨架，包括局部与世界坐标系中的位置和四元数。
 
 ```c
 int hex_mocap_get_display_pose(HexMocapHandle handle, int hand, HexMocapDisplayPose* pose);
@@ -880,9 +880,9 @@ int hex_mocap_get_display_pose(HexMocapHandle handle, int hand, HexMocapDisplayP
 | `hand` | `int` | 输入 | 手侧，0 左手、1 右手。 |
 | `pose` | `HexMocapDisplayPose*` | 输出 | 21 节点局部与世界姿态，读取前检查 valid_mask / tracked_mask。调用前为带 struct_size 的结构填写 sizeof(*pose)；成功后读取。 |
 
-**返回值**　1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。
+**返回值**　1 已取得姿态，可包含缓存或静止姿态。0 表示句柄、手侧、输出指针或结构大小无效，或模型不可用、求解失败。
 
-**状态判读**　valid_mask 按 21 个显示节点置位。实时数据用 tracked_mask 判断跟踪，缓存读取成功也要核对时间戳。
+**状态判读**　先核对 `fresh_hand_mask`，再检查 `valid_mask`、`tracked_mask` 和 `frame_sequence`。参见 [新帧与跟踪掩码](SDK_STATUS.zh-CN.md#input-freshness)。
 
 <a id="hex_mocap_get_driver_config"></a>
 ### `hex_mocap_get_driver_config`
@@ -962,7 +962,7 @@ int hex_mocap_get_hand_shape(HexMocapHandle handle, int hand, HexMocapHandShape*
 <a id="hex_mocap_get_live_render_pose"></a>
 ### `hex_mocap_get_live_render_pose`
 
-读取实时渲染姿态。
+读取供实时渲染使用的显示姿态。
 
 ```c
 int hex_mocap_get_live_render_pose(HexMocapHandle handle, int hand, HexMocapDisplayPose* pose);
@@ -974,9 +974,9 @@ int hex_mocap_get_live_render_pose(HexMocapHandle handle, int hand, HexMocapDisp
 | `hand` | `int` | 输入 | 手侧，0 左手、1 右手。 |
 | `pose` | `HexMocapDisplayPose*` | 输出 | 21 节点局部与世界姿态，读取前检查 valid_mask / tracked_mask。调用前为带 struct_size 的结构填写 sizeof(*pose)；成功后读取。 |
 
-**返回值**　1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。
+**返回值**　1 已取得姿态，可包含缓存或静止姿态。0 表示句柄、手侧、输出指针或结构大小无效，或模型不可用、求解失败。
 
-**状态判读**　valid_mask 按 21 个显示节点置位。实时数据用 tracked_mask 判断跟踪，缓存读取成功也要核对时间戳。
+**状态判读**　满足实时跟踪条件时可能对拇指姿态做插值，其他情况下可与显示姿态一致。按 [新帧与跟踪掩码](SDK_STATUS.zh-CN.md#input-freshness) 筛选有效节点。
 
 <a id="hex_mocap_get_personal_geometry"></a>
 ### `hex_mocap_get_personal_geometry`
@@ -1222,7 +1222,7 @@ int hex_mocap_set_hand_shape(HexMocapHandle handle, int hand, const HexMocapHand
 <a id="hex_mocap_set_legacy_live_recovery"></a>
 ### `hex_mocap_set_legacy_live_recovery`
 
-开关旧版实时恢复策略。
+开关旧版实时恢复策略，默认关闭。
 
 ```c
 int hex_mocap_set_legacy_live_recovery(HexMocapHandle handle, int enabled);
@@ -1233,14 +1233,14 @@ int hex_mocap_set_legacy_live_recovery(HexMocapHandle handle, int enabled);
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `enabled` | `int` | 输入 | 开关，0 关闭、1 开启。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 设置成功。0 表示句柄无效或 enabled 不为 0、1。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　切换策略会重置恢复历史。继续更新会话，等待目标手的新帧再比较姿态。
 
 <a id="hex_mocap_set_opposition_assist_enabled"></a>
 ### `hex_mocap_set_opposition_assist_enabled`
 
-开关拇指对掌辅助。
+开关双手的拇指对掌辅助，默认开启。
 
 ```c
 int hex_mocap_set_opposition_assist_enabled(HexMocapHandle handle, int enabled);
@@ -1251,9 +1251,9 @@ int hex_mocap_set_opposition_assist_enabled(HexMocapHandle handle, int enabled);
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `enabled` | `int` | 输入 | 开关，0 关闭、1 开启。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 设置成功。0 表示句柄无效或 enabled 不为 0、1。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　用后续新帧检查显示姿态。此设置本身不会执行标定或建立新零位。
 
 <a id="hex_mocap_set_original_contact_assist"></a>
 ### `hex_mocap_set_original_contact_assist`
@@ -1603,7 +1603,7 @@ int hex_partner_get_event(HexPartnerHandle handle, uint32_t after_sequence, HexP
 <a id="hex_partner_get_status"></a>
 ### `hex_partner_get_status`
 
-读取连接、操作和错误状态。
+在更新会话后读取连接、操作和错误状态。
 
 ```c
 int hex_partner_get_status(HexPartnerHandle handle, HexPartnerStatus* output);
@@ -1614,14 +1614,14 @@ int hex_partner_get_status(HexPartnerHandle handle, HexPartnerStatus* output);
 | `handle` | `HexPartnerHandle` | 输入 | 连接控制器句柄，由调用者持有。 |
 | `output` | `HexPartnerStatus*` | 输出 | 连接阶段、手掩码、最近操作及错误。调用前为带 struct_size 的结构填写 sizeof(*output)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制状态，离线也可读取。0 表示句柄、指针或结构大小无效。
 
-**状态判读**　连接进度看 hex_partner_get_status 的 phase；操作完成看 operation_state，失败再看 operation_error 或 last_error。[连接阶段](SDK_STATUS.zh-CN.md#HexPartnerPhase)、[操作结果](SDK_STATUS.zh-CN.md#HexPartnerOperationState)、[错误码](SDK_STATUS.zh-CN.md#HexPartnerError)。
+**状态判读**　连接看 [phase](SDK_STATUS.zh-CN.md#HexPartnerPhase)，操作看 [operation_state](SDK_STATUS.zh-CN.md#HexPartnerOperationState)，失败查 [operation_error 或 last_error](SDK_STATUS.zh-CN.md#HexPartnerError)。本次有无新帧看 [新帧与跟踪掩码](SDK_STATUS.zh-CN.md#input-freshness)。
 
 <a id="hex_partner_get_timing"></a>
 ### `hex_partner_get_timing`
 
-读取到帧时间与数据年龄。
+读取主机端的新帧频率、数据年龄与双手到达时间差。
 
 ```c
 int hex_partner_get_timing(HexPartnerHandle handle, HexPartnerTiming* output);
@@ -1632,14 +1632,14 @@ int hex_partner_get_timing(HexPartnerHandle handle, HexPartnerTiming* output);
 | `handle` | `HexPartnerHandle` | 输入 | 连接控制器句柄，由调用者持有。 |
 | `output` | `HexPartnerTiming*` | 输出 | 连接与每手数据的时间统计。调用前为带 struct_size 的结构填写 sizeof(*output)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制统计，尚无帧也可读取。0 表示句柄、指针或结构大小无效。
 
-**状态判读**　连接进度看 hex_partner_get_status 的 phase；操作完成看 operation_state，失败再看 operation_error 或 last_error。[连接阶段](SDK_STATUS.zh-CN.md#HexPartnerPhase)、[操作结果](SDK_STATUS.zh-CN.md#HexPartnerOperationState)、[错误码](SDK_STATUS.zh-CN.md#HexPartnerError)。
+**状态判读**　`last_fresh_age_ms[hand]` 为 -1 时该手尚无记录。`hand_arrival_gap_ms` 为 -1 时仍缺至少一侧记录。`observed_hz` 是主机端估计值。参见 [新帧与跟踪掩码](SDK_STATUS.zh-CN.md#input-freshness)。
 
 <a id="hex_partner_stream_control"></a>
 ### `hex_partner_stream_control`
 
-写入开始或停止发流指令。
+请求开始或停止数据流。传入 start=1 开流，对应原始命令 0。传入 start=0 停流，对应原始命令 1。
 
 ```c
 int hex_partner_stream_control(HexPartnerHandle handle, int start);
@@ -1650,9 +1650,9 @@ int hex_partner_stream_control(HexPartnerHandle handle, int start);
 | `handle` | `HexPartnerHandle` | 输入 | 连接控制器句柄，由调用者持有。 |
 | `start` | `int` | 输入 | 0 请求停止流、1 请求开始流。 |
 
-**返回值**　1 已写入流控制命令；0 请求被拒或写入失败。开流后等待 STREAMING 或新帧掩码，停流后检查 STREAM_PAUSED。
+**返回值**　1 已写入流控制命令。0 表示句柄或参数无效、端口未打开、当前操作不允许切换，或写入失败。
 
-**状态判读**　连接进度看 hex_partner_get_status 的 phase；操作完成看 operation_state，失败再看 operation_error 或 last_error。[连接阶段](SDK_STATUS.zh-CN.md#HexPartnerPhase)、[操作结果](SDK_STATUS.zh-CN.md#HexPartnerOperationState)、[错误码](SDK_STATUS.zh-CN.md#HexPartnerError)。
+**状态判读**　成功切换会重置新帧和流状态统计。继续更新会话并检查[连接阶段](SDK_STATUS.zh-CN.md#HexPartnerPhase)。开流后等目标手有新帧，停流后检查 STREAM_PAUSED。
 
 <a id="hex_partner_tick"></a>
 ### `hex_partner_tick`
@@ -2291,7 +2291,7 @@ int hex_replay_tick(HexReplayHandle replay, double elapsed_seconds, HexRecording
 <a id="hex_glove_get_device_id"></a>
 ### `hex_glove_get_device_id`
 
-读取六位设备编号。
+读取无线接收器缓存的六位 ID，保留前导零。参见[多设备标识示例](README.zh-CN.md#receiver-id)。
 
 ```c
 int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity);
@@ -2303,9 +2303,9 @@ int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity
 | `output` | `char*` | 输出 | 6 位 ASCII 设备 ID 加末尾 NUL。 |
 | `capacity` | `uint32_t` | 输入 | 设备 ID 输出缓冲区容量，至少 7 字节。 |
 
-**返回值**　1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。
+**返回值**　1 已写入六位数字和 NUL。0 表示无线会话未运行、暂无有效 ID、句柄或指针无效，或容量小于 7 字节。失败时输出不变。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　读取时不发命令。短回复和扩展回复均可提供 ID。左右手共用同一接收器 ID，单手是否有新输入请另查 [新帧与跟踪掩码](SDK_STATUS.zh-CN.md#input-freshness)。
 
 <a id="hex_glove_get_hardware_info"></a>
 ### `hex_glove_get_hardware_info`
@@ -2322,9 +2322,9 @@ int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareI
 | `hand` | `int` | 输入 | 手侧，0 左手、1 右手。 |
 | `info` | `HexGloveHardwareInfo*` | 输出 | 每只手的硬件信息、有效标志和传感器数量。调用前为带 struct_size 的结构填写 sizeof(*info)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制硬件信息，尚无有效报告时也可返回 1。0 表示句柄、手侧、指针或结构大小无效。
 
-**状态判读**　`info.valid` 表示版本字段有效。[型号](SDK_STATUS.zh-CN.md#HexGloveModel)和尺码各自以 -1 表示未知。用 `info.revision` 判断报告是否有更新，另查传感器标定等级和 `all_sys_mag_ready`。[布尔标记和标定等级](SDK_STATUS.zh-CN.md#booleans)。
+**状态判读**　`valid` 仅表示手套版本字节有效。分别判断 `glove_model`、`glove_size`，-1 表示该项未知。用 `revision` 判断报告有无更新。
 
 <a id="hex_glove_list_ports"></a>
 ### `hex_glove_list_ports`
@@ -2348,7 +2348,7 @@ int hex_glove_list_ports(char* buffer,uint32_t capacity,uint32_t* required);
 <a id="hex_glove_send_command"></a>
 ### `hex_glove_send_command`
 
-写入设备命令。
+向已打开的设备端口写入命令。双有线模式会尝试写入两个端口。
 
 ```c
 int hex_glove_send_command(HexGloveHandle handle,int command);
@@ -2359,9 +2359,9 @@ int hex_glove_send_command(HexGloveHandle handle,int command);
 | `handle` | `HexGloveHandle` | 输入 | 手套句柄，由调用者持有。 |
 | `command` | `int` | 输入 | 接收器命令号。0 开流，1 停流，2 关机，3 读配置，5 读 ID，6 硬件校准，8 轻量磁校准。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 命令写入成功。0 表示句柄、命令或连接状态无效，或写入失败。双有线返回 0 时可能已有一侧写入成功。
 
-**状态判读**　命令写入和设备回报是两个步骤；读配置、ID 或硬件信息时继续检查对应缓存的有效性。
+**状态判读**　写入成功后仍要等待设备反馈。命令 5 保留已有 ID，立即读取可能得到旧值。[ID 排查](DEBUGGING.zh-CN.md#id-debug)。开停流时注意原始命令编号和 [start 参数](#hex_partner_stream_control)取值相反。
 
 <a id="hex_mocap_get_runtime_policy"></a>
 ### `hex_mocap_get_runtime_policy`

@@ -52,8 +52,12 @@ typedef struct HexGloveHardwareInfo {
  * bytes only. For STANDARD use layout (7 or 11) to distinguish M7 from M11. */
 HEX_GLOVE_API int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareInfo* info);
 
+/* Reads the cached wireless receiver ID (six digits and NUL).
+ * No I/O. A 0 result leaves the output unchanged. */
 HEX_GLOVE_API int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity);
 
+/* 1 confirms the write only. Command 5 requests the receiver ID
+ * without invalidating the existing cached ID. */
 HEX_GLOVE_API int hex_glove_send_command(HexGloveHandle handle,int command);
 /* UTF-8 newline-separated platform ports, NUL included in required; no I/O to devices. */
 HEX_GLOVE_API int hex_glove_list_ports(char* buffer,uint32_t capacity,uint32_t* required);

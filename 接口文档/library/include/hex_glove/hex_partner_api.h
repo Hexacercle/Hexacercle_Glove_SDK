@@ -112,7 +112,7 @@ HEX_GLOVE_API HexPartnerHandle hex_partner_create_wired(HexGloveHandle glove, He
 HEX_GLOVE_API void hex_partner_destroy(HexPartnerHandle handle);
 HEX_GLOVE_API int hex_partner_connect(HexPartnerHandle handle, int64_t monotonic_ms);
 HEX_GLOVE_API int hex_partner_disconnect(HexPartnerHandle handle);
-/* Writes start(0)/stop(1) to an open receiver. Success confirms serial write,
+/* start=1 requests streaming (command 0). start=0 requests stop (command 1). Success confirms serial write,
  * not a device acknowledgement; observe STREAMING/PAUSED and fresh mask. */
 HEX_GLOVE_API int hex_partner_stream_control(HexPartnerHandle handle, int start);
 HEX_GLOVE_API int hex_partner_tick(HexPartnerHandle handle, int64_t monotonic_ms);

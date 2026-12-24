@@ -5,6 +5,7 @@
 | 每个函数怎样传参、返回后应该查什么 | [125 项逐接口参数、返回值与状态](SDK_PARAMETERS.zh-CN.md) |
 | 重新佩戴后如何校准、何时可以使用新零位 | [平掌 R 采集](#flat-r) · [诊断步骤](DEBUGGING.zh-CN.md#r-debug) |
 | 接收器握手、校验错误、缺手和骨架静止 | [调试指南](DEBUGGING.zh-CN.md) |
+| 多个接收器如何标记数据来源 | [接收器 ID 和手侧](#receiver-id) · [状态字段](SDK_STATUS.zh-CN.md#input-freshness) |
 | 按左右手读取型号、尺码和产品枚举 | [手套型号与尺码](#glove-model) |
 | 根据函数名立即查返回值 | [返回值速查](SDK_RESULTS.zh-CN.md) |
 | 状态字段中的整数和位掩码各表示什么 | [状态码字典](SDK_STATUS.zh-CN.md) |
@@ -19,6 +20,33 @@
 4. fresh_hand_mask 的第 0 位对应左手，第 1 位对应右手。用 hex_mocap_get_display_pose 获取目标手姿态，只使用 valid_mask 对应的骨骼槽；实时跟踪另看 tracked_mask。
 5. 结束时断开连接，依次销毁 partner、mocap、glove。关闭源会话前先处理所有借用该句柄的组件。
 
+<a id="receiver-id"></a>
+## 在多接收器环境区分左右手
+
+无线接收器的短回复和扩展回复都可提供六位数字 ID。连接时 SDK 自动请求 ID。通道握手成功后，等待可选 ID 的时间最长约 500 毫秒。超时仍可开流。保持 `hex_partner_tick` 更新，按应用设定的时限查询 [hex_glove_get_device_id](SDK_PARAMETERS.zh-CN.md#hex_glove_get_device_id)，避免在更新线程中循环等待。
+
+同一接收器的左右手可分别记作 `000123-L` 和 `000123-R`。在会话所在的线程调用 [hex_glove_get_logical_source_id](library/include/hex_glove/hex_glove_source_id.h) 即可得到这个编号。它是头文件内联函数，链接时复用已有的公开接口。输出缓冲区至少需要 9 字节，含末尾 NUL。
+
+~~~c
+#include "hex_glove/hex_glove_source_id.h"
+
+void read_source(HexGloveHandle glove, int hand) {
+    char label[HEX_GLOVE_SOURCE_ID_CAPACITY];
+    int rc = hex_glove_get_logical_source_id(glove, hand, label, sizeof(label));
+    if (rc == HEX_GLOVE_SOURCE_ID_OK) {
+        /* 在这里将 label 复制到本次连接的业务记录。 */
+    } else if (rc == HEX_GLOVE_SOURCE_ID_NOT_READY) {
+        /* 等待后续更新，达到应用时限后停止查询。 */
+    } else {
+        /* 记录错误码 rc。双有线连接改用端口和手侧。 */
+    }
+}
+~~~
+
+必须检查 `rc == HEX_GLOVE_SOURCE_ID_OK`。结果为 0 时尚未就绪。负数分别表示参数错误（-1）、容量不足（-2）、有线端口已打开（-3）。详见[来源标识返回码](SDK_STATUS.zh-CN.md#HexGloveSourceIdResult)。
+
+**此编号标识接收器和手侧，不能用作单只手套的出厂 SN。** 同一接收器更换同侧手套时编号不变。手套换到其他接收器时请重新绑定。请保留前导零，型号和尺码不能用于唯一标识设备。双有线模式按左右端口和手侧管理。确认当前有没有手套数据时另查[新帧标志](SDK_STATUS.zh-CN.md#input-freshness)。[读不到 ID 时的检查步骤](DEBUGGING.zh-CN.md#id-debug)
+
 <a id="flat-r"></a>
 ## 平掌 R 采集
 
@@ -29,7 +57,7 @@ R 用平掌姿态建立参考零位。先等目标手有连续输入，再让使
 | 至少一只目标手有手势档案，想保留其手指参考 | [受保护的档案 R](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_guarded_profile_r) | 0.5 至 10 秒 |
 | 没有档案，或需要按新佩戴位置重建安装零位 | [重新佩戴 R](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_r_capture_remount) | 0.05 至 10 秒。建议从 2 秒开始 |
 
-12.18 改进了双手受保护采集。两手可以先后稳定，先稳定的一侧须用新帧再次确认。轻微抖动或平掌偏差有机会在本轮内恢复。请保持双手平展，等所有选中手一起提交。仅一侧有手势档案时，另一侧按普通平掌采集。
+双手受保护采集时，两手可以先后稳定，先稳定的一侧须用新帧再次确认。轻微抖动或平掌偏差有机会在本轮内恢复。请保持双手平展，等所有选中手一起提交。仅一侧有手势档案时，另一侧按普通平掌采集。
 
 在已连接的会话上，用同一线程执行以下步骤。
 

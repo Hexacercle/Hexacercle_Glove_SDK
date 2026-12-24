@@ -12,6 +12,23 @@
 | 录制和回放 | `hex_recording_get_info`、`hex_replay_get_state` | 分别查看[录制和播放标志](#playback)，文件错误文本用 `hex_recording_get_last_error` |
 
 
+<a id="input-freshness"></a>
+## 手侧、新帧与骨架节点
+
+每次 `hex_partner_tick` 后读取状态和时间统计。两次查询之间没有更新会话时，可能重复读到同一帧。手侧索引 `hand` 用 0 表示左、1 表示右。手掩码用 0 表示无、1 表示左、2 表示右、3 表示双手。检查目标手时用 `(mask & (1u << hand)) != 0`，先确认 `hand` 为 0 或 1。
+
+| 结构与字段 | 取值与判读 |
+| --- | --- |
+| `HexPartnerStatus.online_hand_mask` | 按位标记在线手。在线期间仍可能间歇缺帧。 |
+| `HexPartnerStatus.fresh_hand_mask` | 本次更新中有新输入的在线手。单次为 0 时先继续更新会话。 |
+| `HexPartnerStatus.streaming_hand_mask` | 在线且最近一次新帧仍在 `data_timeout_ms` 范围内。该位可在两帧间保持为 1。 |
+| `HexPartnerTiming.last_fresh_age_ms[hand]` | 距该手最近新帧的毫秒数。-1 表示尚无可用记录，0 表示本次计时点刚有新帧。 |
+| `HexPartnerTiming.observed_hz[hand]` | 主机观察到的新帧频率估计值，受应用更新频率影响。请勿据此推断传感器采样率。 |
+| `HexPartnerTiming.hand_arrival_gap_ms` | 两手最近新帧到达时刻的绝对差值，单位毫秒。缺任一手的记录时为 -1。 |
+| `HexMocapDisplayPose.valid_mask`、`tracked_mask` | 每一位对应一个节点。前者表示可用，后者表示跟踪。实时读取时先确认目标手有新帧，再用两掩码的交集筛选节点。 |
+
+每只手的节点编号为掌部 0，拇指 1–4，食指 5–8，中指 9–12，无名指 13–16，小指 17–20。骨架节点位和手侧位分别判断。例如左手有新帧时 `fresh_hand_mask & 1u` 非零，食指末节点的位是 `1u << 8`。每个节点的局部、世界旋转分别取 `local_rotation[i]`、`world_rotation[i]`。原始传感器的 `root` 和 `tip` 数组不能按这 21 个索引读取。
+
 <a id="booleans"></a>
 ## 布尔标志与硬件校准
 
@@ -162,6 +179,8 @@ HexPartnerStatus.receiver_phase。 [声明](library/include/hex_glove/hex_device
 
 <a id="HexGloveSourceIdResult"></a>
 ## HexGloveSourceIdResult
+
+仅适用于[无线来源标识内联函数](README.zh-CN.md#receiver-id)。`hex_glove_get_device_id` 只返回 0 或 1。
 
 定义见随包头文件。 [声明](library/include/hex_glove/hex_glove_source_id.h)
 

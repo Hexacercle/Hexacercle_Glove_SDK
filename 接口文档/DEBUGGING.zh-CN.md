@@ -1,4 +1,4 @@
-# 12.18 公开 SDK 调试指南
+# 12.24 公开 SDK 调试指南
 
 在 SDK 根目录运行自检。先核对实际加载的库路径和 SHA-256，再按需要连接设备。示例使用 Python 标准库。
 
@@ -23,6 +23,25 @@ python examples/sdk_doctor/main.py --wired COM12 COM14 --timeout 8 --json -
 | 已收到新帧，手骨静止 | `HexPartnerStatus.fresh_hand_mask`、姿态的 `valid_mask` 和 `tracked_mask`、时间戳和帧序号 | 核对手侧、R 和校准档。导出一帧 JSON 时核对每手 21 个节点及 `[x,y,z,w]` 顺序 |
 
 端口阶段及 `HEX_PARTNER_*` 状态属于不同字段。掩码的位 0 代表左手，位 1 代表右手。现场报告附上平台、库 SHA-256、调用名、返回值、阶段和接收计数。提交前删去设备编码及个人路径。
+
+<a id="id-debug"></a>
+## 接收器 ID 为空或始终不变
+
+1. 确认使用无线接收器，查询使用同一会话的 `HexGloveHandle`。为 ID 准备至少 7 字节，返回 1 后按六位字符串读取。返回 0 时清除界面上的旧值，单独检查开流状态。双有线模式使用端口和手侧区分来源。
+2. 只收到手数据时，继续更新会话并在应用时限内复查。无线 ID 回复可选。缺失时可临时显示端口和手侧，稍后再绑定[逻辑编号](README.zh-CN.md#receiver-id)。
+3. `hex_glove_send_command(glove, 5)` 返回 1 只表示命令已写入。它会保留缓存。紧接着读到的 ID 可能来自上一条回复，不能作为本次应答的证据。避免每帧重复发命令。更换接收器时重新建立会话并核对绑定。
+
+<a id="frame-debug"></a>
+## 有连接但手指不动
+
+先检查所有读取调用的返回值。将输出结构清零并设置 `struct_size`，返回 0 就丢弃该次输出。建议在同一会话的两次采样之间持续更新约一秒，按下表比较增量。
+
+| 观察结果 | 下一步 |
+| --- | --- |
+| `bytes` 增长，`frames` 不增长 | 查看 `checksum_mismatches` 和 `framing_errors` 是否增加，检查波特率、串口与线缆。协议错误计数不能换算为丢包率。 |
+| `frames` 增长，目标手的 `rotations` 不增长 | 握手回复也可能增加帧数。按左指根、左指尖、右指根、右指尖依次检查索引 0、1、2、3，确认手侧、供电和开流。 |
+| 原始数据在变，应用反复显示同一帧 | 同一线程先调用 `hex_partner_tick`，再查 [fresh_hand_mask 和 last_fresh_age_ms](SDK_STATUS.zh-CN.md#input-freshness)。分别对比原始帧的 `root_timestamp_ms`、`tip_timestamp_ms` 和对应序号。 |
+| 手侧有新帧，个别节点不动 | 读取显示姿态，核对 `frame_sequence` 和 `timestamp_ms`，再看节点的 `valid_mask` 与 `tracked_mask`。检查手侧、档案和零位。 |
 
 <a id="r-debug"></a>
 ## 快速排查平掌 R
