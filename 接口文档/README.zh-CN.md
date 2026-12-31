@@ -6,6 +6,7 @@
 | 重新佩戴后如何校准、何时可以使用新零位 | [平掌 R 采集](#flat-r) · [诊断步骤](DEBUGGING.zh-CN.md#r-debug) |
 | 接收器握手、校验错误、缺手和骨架静止 | [调试指南](DEBUGGING.zh-CN.md) |
 | 多个接收器如何标记数据来源 | [接收器 ID 和手侧](#receiver-id) · [状态字段](SDK_STATUS.zh-CN.md#input-freshness) |
+| 标定界面怎样显示六个动作 | [端点标定与进度示例](#q17) · [卡住时如何排查](DEBUGGING.zh-CN.md#endpoint-debug) |
 | 按左右手读取型号、尺码和产品枚举 | [手套型号与尺码](#glove-model) |
 | 根据函数名立即查返回值 | [返回值速查](SDK_RESULTS.zh-CN.md) |
 | 状态字段中的整数和位掩码各表示什么 | [状态码字典](SDK_STATUS.zh-CN.md) |
@@ -14,11 +15,16 @@
 
 ## 从创建会话到读取骨架
 
-1. 创建手套句柄，再基于它创建动捕句柄。创建失败返回 NULL；后一个句柄依赖前一个句柄的生命周期。
-2. 清零 HexPartnerConfig、填写 struct_size，再调用 hex_partner_config_init。无线接收器使用 hex_partner_create；双有线使用 hex_partner_create_wired，传入左右两个独立端口。正式 Qt 程序将 external 参数传 NULL。
-3. 用单调毫秒时钟调用 hex_partner_connect，随后在同一线程持续调用 hex_partner_tick；用 hex_partner_get_status 读取当前状态。phase、operation_state、last_error 是三个不同的字段。连接受理后仍需等待有效手数据。
-4. fresh_hand_mask 的第 0 位对应左手，第 1 位对应右手。用 hex_mocap_get_display_pose 获取目标手姿态，只使用 valid_mask 对应的骨骼槽；实时跟踪另看 tracked_mask。
-5. 结束时断开连接，依次销毁 partner、mocap、glove。关闭源会话前先处理所有借用该句柄的组件。
+**无线接入从这 12 个函数开始。** 这是读取实时骨架的一条基础路径。需要恢复已有配置时再[导入档案](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_import)，重新佩戴后可按需进行[平掌 R](#flat-r)。
+
+| 时机 | 按顺序调用 | 处理要点 |
+| --- | --- | --- |
+| 创建与连接 | `hex_glove_create` → `hex_mocap_create` → `hex_partner_config_init` → `hex_partner_create` → `hex_partner_connect` | 配置清零后先填 `struct_size`，初始化再按需指定端口。`external` 传 NULL。创建返回 NULL 或初始化、连接返回 0 时停止这条路径并清理已创建的句柄。连接返回 1 表示已受理。 |
+| 每帧更新 | `hex_partner_tick` → `hex_partner_get_status` | 与连接操作使用同一线程和单调毫秒时钟。更新失败时尝试查 `phase` 和 `last_error`。若状态读取也失败，丢弃本次输出。 |
+| 按新帧手侧读取 | `hex_mocap_get_display_pose` | 更新和状态读取均成功后看 `fresh_hand_mask`。位 0 对应左手、位 1 对应右手。每个有新帧的手侧调用一次，分别传 0 或 1。返回 0 时跳过该手。 |
+| 断开与释放 | `hex_partner_disconnect` → `hex_partner_destroy` → `hex_mocap_destroy` → `hex_glove_destroy` | 先停止轮询，释放借用句柄的组件。只清理已创建的对象。 |
+
+状态和姿态输出在调用前分别清零并设置 `struct_size`。读取实时跟踪节点时，检查 [valid_mask 与 tracked_mask](SDK_STATUS.zh-CN.md#input-freshness) 的交集。双有线连接用 [hex_partner_create_wired](SDK_PARAMETERS.zh-CN.md#hex_partner_create_wired) 代替无线创建函数，传入左右两个独立端口。[连接排障](DEBUGGING.zh-CN.md) · [运行 C 示例](../examples/README.md)
 
 <a id="receiver-id"></a>
 ## 在多接收器环境区分左右手
@@ -93,6 +99,37 @@ int read_r_error(HexMocapHandle h, HexMocapRCaptureDiagnostic *d) {
 
 以上三个辅助函数由示例定义。调用者将 `HexMocapRCaptureInfo` 和 `HexMocapRCaptureDiagnostic` 结构清零后传入，读取函数返回 0 时丢弃本次输出。使用 [R 状态表](SDK_STATUS.zh-CN.md#HexMocapRCaptureState)和[调试指南](DEBUGGING.zh-CN.md#r-debug)定位停在 99%、缺手与姿态偏差。
 
+<a id="q17"></a>
+## 用六个动作完成端点标定
+
+12.31 的 [hex_mocap_seven_step_begin_endpoints](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_begin_endpoints) 沿用七个阶段编号。界面把阶段 1 和 2 合在同一个平掌动作里。两个阶段之间继续自然伸直手指，**拇指保持原位**。握拳后，分别用食指、中指、无名指和小指与拇指接触。
+
+1. 确认所选手有连续新帧，传入 `hand_mask`（左 1、右 2、双手 3）。点击开始时只发起一次。返回 1 后继续在会话线程调用 `hex_partner_tick`。
+2. 每次更新后读取 `HexMocapSevenStepState`。`step` 决定动作，`progress` 是当前阶段的进度。下面的辅助函数返回 1 表示读到了流程状态，返回 0 时丢弃本次输出。
+3. 阶段 4 至 7 分手读取 [hex_mocap_get_contact_endpoint_status](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_contact_endpoint_status)。M7 只采掐合，M11 先捏合再掐合，切换时可以松开。双手混用时按各自 `phase` 提示，M7 可能先等待 M11 完成捏合。
+4. **仅 `state=2` 表示完成。** 这时可[保存档案](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_save)。`state=3` 表示已取消，`state=4` 时先记录 `step` 和 `pending_mask`，再决定是否[重采当前手指或取消](DEBUGGING.zh-CN.md#endpoint-debug)。
+
+~~~c
+#include "hex_glove/hex_mocap_api.h"
+
+/* s 接收原始状态。gesture 为界面动作 1..6，0 表示当前没有动作。 */
+int read_endpoint_progress(HexMocapHandle h, HexMocapSevenStepState *s,
+                           unsigned *gesture, float *fraction) {
+    if (!s || !gesture || !fraction) return 0;
+    s->struct_size = sizeof(*s);
+    if (!hex_mocap_seven_step_get_state(h, s)) return 0;
+    *gesture = 0;
+    *fraction = 0.f;
+    if (s->step < 1 || s->step > 7 || s->state == 0) return 1;
+    *gesture = s->step <= 2 ? 1 : s->step - 1;
+    *fraction = s->step == 1 ? 5.f * s->progress / 7.f :
+                s->step == 2 ? (5.f + 2.f * s->progress) / 7.f : s->progress;
+    return 1;
+}
+~~~
+
+`completed_steps` 保持七位。检查阶段 `step` 的完成位时，先确认范围为 1 至 7，再计算 `1u << (step - 1)`。平掌动作的两阶段都完成时，`(completed_steps & 3u) == 3u`。详见[阶段和状态表](SDK_STATUS.zh-CN.md#seven)。
+
 ## 正确处理事件轮询
 
 下面的片段在已有 partner 会话上调用。cursor 由调用方为每个会话保留，初值为 0。
@@ -137,6 +174,6 @@ void print_glove(HexGloveHandle glove, int hand) {
 }
 ```
 
-`valid` 只说明版本字段有效。`glove_model` 为 0 时按 `layout` 的 7 或 11 区分 M7、M11，1 和 2 分别表示 M11 Pro Q 版和 F 版。`glove_size` 的 0、1、2、3 分别对应 S、M、L、XL。两个字段独立判断，未知值为 -1。硬件报告不足 18 字节时两项均为 -1。
+`valid` 只说明版本字段有效。先按 `layout` 的 7 或 11 区分 M7、M11。再看 `glove_model`，0 为普通款，1、2、3 分别表示 Pro Q、Pro F、Pro S。`glove_size` 的 0、1、2、3 分别对应 S、M、L、XL。两个字段独立判断，未知值为 -1。硬件报告不足 18 字节时两项均为 -1。
 
-如需显示设备快照中的产品名称，按 [产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine) 解读 `product_left` 和 `product_right`。型号缺失时，快照可能仍根据布局返回 M7 或 M11。用 [型号字段](SDK_STATUS.zh-CN.md#HexGloveModel) 确认设备实际报告的型号。
+如需显示设备快照中的产品名称，按 [产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine) 解读 `product_left` 和 `product_right`。例如 M7 Pro S 的 `glove_model` 为 3，快照的产品码为 6。旧设备缺少型号字节时，快照可能仍按布局显示普通款。用 [型号字段](SDK_STATUS.zh-CN.md#HexGloveModel) 确认设备实际报告的型号。

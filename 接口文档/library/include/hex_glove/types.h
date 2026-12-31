@@ -19,19 +19,27 @@ typedef enum HexGloveImuLayout {
     HEX_GLOVE_LAYOUT_ELEVEN = 11
 } HexGloveImuLayout;
 
-/** High nibble of Adjust byte 17. Standard includes legacy size-only reports. */
+/** High nibble of Adjust byte 17, independent of the M7/M11 sensor layout. */
 typedef enum HexGloveModel {
     HEX_GLOVE_MODEL_UNKNOWN = -1,
     HEX_GLOVE_MODEL_STANDARD = 0,
-    HEX_GLOVE_MODEL_M11_PRO_Q = 1,
-    HEX_GLOVE_MODEL_M11_PRO_F = 2
+    HEX_GLOVE_MODEL_PRO_Q = 1,
+    HEX_GLOVE_MODEL_PRO_F = 2,
+    HEX_GLOVE_MODEL_PRO_S = 3,
+    /** Legacy names for the same wire codes. Use layout to identify M11. */
+    HEX_GLOVE_MODEL_M11_PRO_Q = HEX_GLOVE_MODEL_PRO_Q,
+    HEX_GLOVE_MODEL_M11_PRO_F = HEX_GLOVE_MODEL_PRO_F
 } HexGloveModel;
 
-/** Product line hint after resolving the standard model using the IMU layout. */
+/** Product line after combining the model code with the IMU layout. */
 typedef enum HexGloveProductLine {
     HEX_GLOVE_PRODUCT_UNKNOWN = 0,
     HEX_GLOVE_PRODUCT_M11_PRO_Q = 1,
     HEX_GLOVE_PRODUCT_M11_PRO_F = 2,
+    HEX_GLOVE_PRODUCT_M11_PRO_S = 3,
+    HEX_GLOVE_PRODUCT_M7_PRO_Q = 4,
+    HEX_GLOVE_PRODUCT_M7_PRO_F = 5,
+    HEX_GLOVE_PRODUCT_M7_PRO_S = 6,
     HEX_GLOVE_PRODUCT_M7 = 7,
     HEX_GLOVE_PRODUCT_M11 = 11
 } HexGloveProductLine;
@@ -92,6 +100,8 @@ typedef struct HexGloveRawHandFrame {
     int32_t layout;
     int64_t root_timestamp_ms;
     int64_t tip_timestamp_ms;
+    /* For 02/34, these are the low eight bits of each stream's receive count.
+     * Check host timestamps as well. Zero is valid after a wrap. */
     uint32_t root_sequence;
     uint32_t tip_sequence;
     HexQuat root[6];

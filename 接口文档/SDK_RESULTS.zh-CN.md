@@ -60,7 +60,7 @@
 | --- | --- |
 | [hex_glove_create](SDK_PARAMETERS.zh-CN.md#hex_glove_create) | 非空为新句柄。NULL 表示未创建，检查传入配置、资源或文件。成功后须释放句柄。 |
 | [hex_glove_destroy](SDK_PARAMETERS.zh-CN.md#hex_glove_destroy) | void，无返回值。 |
-| [hex_glove_get_device_snapshot](SDK_PARAMETERS.zh-CN.md#hex_glove_get_device_snapshot) | 1 已复制设备快照；0 句柄或输出指针无效。 |
+| [hex_glove_get_device_snapshot](SDK_PARAMETERS.zh-CN.md#hex_glove_get_device_snapshot) | 1 已复制快照，未连接时也能读取。0 表示句柄或输出指针无效。 |
 | [hex_glove_get_raw_hand_frame](SDK_PARAMETERS.zh-CN.md#hex_glove_get_raw_hand_frame) | 1 已复制快照，两路均无实时输入时也可返回 1。0 表示句柄、手侧、指针或结构大小无效。 |
 | [hex_glove_get_receive_diagnostics](SDK_PARAMETERS.zh-CN.md#hex_glove_get_receive_diagnostics) | 1 已复制统计，即使尚未收包。0 表示句柄、指针或结构大小无效。 |
 | [hex_glove_get_wired_open_mask](SDK_PARAMETERS.zh-CN.md#hex_glove_get_wired_open_mask) | 位掩码。1 左手，2 右手，3 双手，0 表示空集合。 |
@@ -72,12 +72,12 @@
 | --- | --- |
 | [hex_mocap_auto_geometry_skip](SDK_PARAMETERS.zh-CN.md#hex_mocap_auto_geometry_skip) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_cancel_r](SDK_PARAMETERS.zh-CN.md#hex_mocap_cancel_r) | 1 已处理。采集中取消会进入状态 4。0 句柄无效。 |
-| [hex_mocap_contact_recapture](SDK_PARAMETERS.zh-CN.md#hex_mocap_contact_recapture) | 1 表示操作成功，0 表示操作失败。 |
+| [hex_mocap_contact_recapture](SDK_PARAMETERS.zh-CN.md#hex_mocap_contact_recapture) | 1 已重启当前手指采集。0 表示句柄无效、请求或当前输入不满足条件，未执行重采。 |
 | [hex_mocap_create](SDK_PARAMETERS.zh-CN.md#hex_mocap_create) | 非空为新句柄。NULL 表示未创建，检查传入配置、资源或文件。成功后须释放句柄。 |
 | [hex_mocap_destroy](SDK_PARAMETERS.zh-CN.md#hex_mocap_destroy) | void，无返回值。 |
 | [hex_mocap_driver_config_init](SDK_PARAMETERS.zh-CN.md#hex_mocap_driver_config_init) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_get_auto_geometry_state](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_auto_geometry_state) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_get_contact_endpoint_status](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_contact_endpoint_status) | 1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。 |
+| [hex_mocap_get_contact_endpoint_status](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_contact_endpoint_status) | 1 已复制状态，前三个基础阶段也可返回 1 且 phase 为 0。0 表示句柄、手侧、指针、结构大小无效或该手不处于支持的端点模式。 |
 | [hex_mocap_get_contact_quality](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_contact_quality) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
 | [hex_mocap_get_contact_trajectory](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_contact_trajectory) | 1 长度查询或复制成功；0 参数错误或数组不足。若仅容量不足，count 已写入所需样本数。 |
 | [hex_mocap_get_display_pose](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_display_pose) | 1 已取得姿态，可包含缓存或静止姿态。0 表示句柄、手侧、输出指针或结构大小无效，或模型不可用、求解失败。 |
@@ -94,9 +94,9 @@
 | [hex_mocap_get_r_capture_diagnostic](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_r_capture_diagnostic) | 1 读到诊断。0 句柄、输出指针、结构大小或版本无效。传入 `version=1`。 |
 | [hex_mocap_get_r_capture_info](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_r_capture_info) | 1 读取成功，0 句柄、指针或结构大小无效。仅 `state=2` 表示采集已提交。 |
 | [hex_mocap_get_skeleton_definition](SDK_PARAMETERS.zh-CN.md#hex_mocap_get_skeleton_definition) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
-| [hex_mocap_profile_import](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_import) | 1 表示操作成功，0 表示操作失败。 |
+| [hex_mocap_profile_import](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_import) | 1 导入成功。0 表示句柄、缓冲区、长度、档案内容或当前状态等不满足要求。 |
 | [hex_mocap_profile_points_json](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_points_json) | 1 长度查询或 JSON 写入成功；0 表示没有可导出的点表、参数无效、写入容量不足或生成失败。 |
-| [hex_mocap_profile_save](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_save) | 1 表示操作成功，0 表示操作失败。 |
+| [hex_mocap_profile_save](SDK_PARAMETERS.zh-CN.md#hex_mocap_profile_save) | 1 两份文件均已写入。0 表示参数无效、采集尚未结束、文件已存在、编码或写入失败。此时仍可能已生成完整档案。 |
 | [hex_mocap_set_driver_config](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_driver_config) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_set_hand_shape](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_hand_shape) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_set_legacy_live_recovery](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_legacy_live_recovery) | 1 设置成功。0 表示句柄无效或 enabled 不为 0、1。 |
@@ -107,9 +107,9 @@
 | [hex_mocap_set_preserve_r_on_input_loss](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_preserve_r_on_input_loss) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_set_skeleton_definition](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_skeleton_definition) | 1 表示操作成功，0 表示操作失败。 |
 | [hex_mocap_set_thumb_g_standard](SDK_PARAMETERS.zh-CN.md#hex_mocap_set_thumb_g_standard) | 1 表示操作成功，0 表示操作失败。 |
-| [hex_mocap_seven_step_begin_endpoints](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_begin_endpoints) | 1 请求已接受，0 拒绝。最终结果须再查询对应状态。 |
-| [hex_mocap_seven_step_cancel](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_cancel) | 1 表示操作成功，0 表示操作失败。 |
-| [hex_mocap_seven_step_get_state](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_get_state) | 1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。 |
+| [hex_mocap_seven_step_begin_endpoints](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_begin_endpoints) | 1 已启动。0 表示句柄、掩码、布局、骨架映射、输入或当前标定状态等不满足条件。 |
+| [hex_mocap_seven_step_cancel](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_cancel) | 1 已取消。0 表示句柄无效、状态不允许取消或恢复档案失败。 |
+| [hex_mocap_seven_step_get_state](SDK_PARAMETERS.zh-CN.md#hex_mocap_seven_step_get_state) | 1 已复制状态，空闲或标定失败时也可返回 1。0 表示句柄、指针或结构大小无效。 |
 | [hex_mocap_start_guarded_profile_r](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_guarded_profile_r) | 1 已受理，0 拒绝。已有采集时重复启动会保留原请求。所有选中手同时提交，结果查 `state`。 |
 | [hex_mocap_start_r_capture_remount](SDK_PARAMETERS.zh-CN.md#hex_mocap_start_r_capture_remount) | 1 已受理，0 拒绝。持续更新并读取 `hex_mocap_get_r_capture_info`，等待 `state=2`。 |
 

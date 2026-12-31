@@ -590,7 +590,7 @@ void hex_glove_destroy(HexGloveHandle handle);
 <a id="hex_glove_get_device_snapshot"></a>
 ### `hex_glove_get_device_snapshot`
 
-读取设备元信息快照。
+读取左右手的布局、产品码、开流情况和硬件报告快照。
 
 ```c
 int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot* out);
@@ -601,9 +601,9 @@ int hex_glove_get_device_snapshot(HexGloveHandle handle, HexGloveDeviceSnapshot*
 | `handle` | `HexGloveHandle` | 输入 | 手套句柄，由调用者持有。 |
 | `out` | `HexGloveDeviceSnapshot*` | 输出 | 成功后读取 `product_left` 和 `product_right`。参见[产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine)。 |
 
-**返回值**　1 已复制设备快照；0 句柄或输出指针无效。
+**返回值**　1 已复制快照，未连接时也能读取。0 表示句柄或输出指针无效。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　`product_left` 和 `product_right` 取[产品枚举](SDK_STATUS.zh-CN.md#HexGloveProductLine)，0 表示未知。旧设备缺少型号字节时可能仍按布局显示普通款。请另查[对应手的型号报告](#hex_glove_get_hardware_info)。
 
 <a id="hex_glove_get_raw_hand_frame"></a>
 ### `hex_glove_get_raw_hand_frame`
@@ -622,7 +622,7 @@ int hex_glove_get_raw_hand_frame(HexGloveHandle handle, int hand, HexGloveRawHan
 
 **返回值**　1 已复制快照，两路均无实时输入时也可返回 1。0 表示句柄、手侧、指针或结构大小无效。
 
-**状态判读**　`root_live`、`tip_live` 表示读取时对应通道最近约 2000 毫秒内收到过旋转数据。要判断是否更新，请分别比较 `root_timestamp_ms`、`tip_timestamp_ms` 及各自的 `root_sequence`、`tip_sequence`。
+**状态判读**　`root_live` 和 `tip_live` 表示对应通道在最近 2000 毫秒内收到过旋转数据。分别比较两路接收时间戳和序号。02/34 旋转帧的序号为各路接收计数的低 8 位。[序号与新帧](SDK_STATUS.zh-CN.md#input-freshness)。
 
 <a id="hex_glove_get_receive_diagnostics"></a>
 ### `hex_glove_get_receive_diagnostics`
@@ -720,7 +720,7 @@ int hex_mocap_cancel_r(HexMocapHandle handle);
 <a id="hex_mocap_contact_recapture"></a>
 ### `hex_mocap_contact_recapture`
 
-重新采集指定接触点。
+端点标定暂停在当前手指时，重新采集指定手的该手指。
 
 ```c
 int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask);
@@ -731,9 +731,9 @@ int hex_mocap_contact_recapture(HexMocapHandle handle, int hand_mask);
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `hand_mask` | `int` | 输入 | 参与操作的手，1 左、2 右、3 双手。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 已重启当前手指采集。0 表示句柄无效、请求或当前输入不满足条件，未执行重采。
 
-**状态判读**　当前所选手的端点进度见 hex_mocap_get_contact_endpoint_status；阶段和未满足条件分别解读。[端点阶段](SDK_STATUS.zh-CN.md#HexMocapContactEndpointPhase)、[采集等待位](SDK_STATUS.zh-CN.md#HexMocapContactCapturePending)。
+**状态判读**　要求整轮 `state=4`、`step=4..7`。`hand_mask` 只能选本轮参与的手，选中手须有可用输入。保留其他手指和未选手。成功后继续轮询[流程状态](SDK_STATUS.zh-CN.md#seven)。
 
 <a id="hex_mocap_create"></a>
 ### `hex_mocap_create`
@@ -808,7 +808,7 @@ int hex_mocap_get_auto_geometry_state(HexMocapHandle handle, HexMocapAutoGeometr
 <a id="hex_mocap_get_contact_endpoint_status"></a>
 ### `hex_mocap_get_contact_endpoint_status`
 
-查询当前接触端点阶段。
+读取单手当前接触阶段和端点采样统计。
 
 ```c
 int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMocapContactEndpointStatus* status);
@@ -820,9 +820,9 @@ int hex_mocap_get_contact_endpoint_status(HexMocapHandle handle, int hand, HexMo
 | `hand` | `int` | 输入 | 手侧，0 左手、1 右手。 |
 | `status` | `HexMocapContactEndpointStatus*` | 输出 | 端点采集阶段、已完成端点和待满足条件。调用前为带 struct_size 的结构填写 sizeof(*status)；成功后读取。 |
 
-**返回值**　1 取得结果。0 表示未取得结果，可能是缺少有效数据、条件尚未满足或参数被拒绝。先核对输入，再读取相应状态。
+**返回值**　1 已复制状态，前三个基础阶段也可返回 1 且 phase 为 0。0 表示句柄、手侧、指针、结构大小无效或该手不处于支持的端点模式。
 
-**状态判读**　当前所选手的端点进度见 hex_mocap_get_contact_endpoint_status；阶段和未满足条件分别解读。[端点阶段](SDK_STATUS.zh-CN.md#HexMocapContactEndpointPhase)、[采集等待位](SDK_STATUS.zh-CN.md#HexMocapContactCapturePending)。
+**状态判读**　`finger` 的 0 至 3 为食指至小指。按 [phase](SDK_STATUS.zh-CN.md#HexMocapContactEndpointPhase) 指示姿势。`pending_mask & 16384u` 非零时等待另一手。`completed_mask` 只描述当前手指。[整体进度](README.zh-CN.md#q17)。
 
 <a id="hex_mocap_get_contact_quality"></a>
 ### `hex_mocap_get_contact_quality`
@@ -1128,7 +1128,7 @@ int hex_mocap_get_skeleton_definition(HexMocapHandle handle, int hand, HexMocapS
 <a id="hex_mocap_profile_import"></a>
 ### `hex_mocap_profile_import`
 
-导入二进制校准档案。
+从内存导入完整档案或有效板端包的二进制内容。
 
 ```c
 int hex_mocap_profile_import(HexMocapHandle handle, const void* buffer, uint32_t size);
@@ -1140,9 +1140,9 @@ int hex_mocap_profile_import(HexMocapHandle handle, const void* buffer, uint32_t
 | `buffer` | `const void*` | 输入 | 含完整档案的只读二进制缓冲区，长度由 size 指定。 |
 | `size` | `uint32_t` | 输入 | 档案缓冲区实际字节数。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 导入成功。0 表示句柄、缓冲区、长度、档案内容或当前状态等不满足要求。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　传入文件实际字节数。旧版有效板端包可大于新包写入上限。导入后查 [hex_mocap_get_profile_zero_mask](#hex_mocap_get_profile_zero_mask)。点表 JSON 仅供读取，不能用于导入。
 
 <a id="hex_mocap_profile_points_json"></a>
 ### `hex_mocap_profile_points_json`
@@ -1167,7 +1167,7 @@ int hex_mocap_profile_points_json(HexMocapHandle handle, char* output, uint32_t 
 <a id="hex_mocap_profile_save"></a>
 ### `hex_mocap_profile_save`
 
-保存校准档案。
+将完整档案和同名板端包分别写入新文件。
 
 ```c
 int hex_mocap_profile_save(HexMocapHandle handle, const char* path_utf8);
@@ -1178,9 +1178,9 @@ int hex_mocap_profile_save(HexMocapHandle handle, const char* path_utf8);
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `path_utf8` | `const char*` | 输入 | 目标文件路径，UTF-8 且以 NUL 结尾。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 两份文件均已写入。0 表示参数无效、采集尚未结束、文件已存在、编码或写入失败。此时仍可能已生成完整档案。
 
-**状态判读**　本次调用的结果由上列返回值表示。
+**状态判读**　例如传入 `test.hexprofile`，另一份文件为 `test.board.hxb`。使用新的 UTF-8 路径，禁止直接指定 .hxb。新板端包最大 29,999 字节，含包头。板端编码失败时先核对完整档案，重试请另取文件名。
 
 <a id="hex_mocap_set_driver_config"></a>
 ### `hex_mocap_set_driver_config`
@@ -1375,7 +1375,7 @@ int hex_mocap_set_thumb_g_standard( HexMocapHandle handle, int hand, const float
 <a id="hex_mocap_seven_step_begin_endpoints"></a>
 ### `hex_mocap_seven_step_begin_endpoints`
 
-按实际手套布局启动端点校准。
+按实际布局启动[六动作端点标定](README.zh-CN.md#q17)。
 
 ```c
 int hex_mocap_seven_step_begin_endpoints(HexMocapHandle handle, int hand_mask);
@@ -1386,14 +1386,14 @@ int hex_mocap_seven_step_begin_endpoints(HexMocapHandle handle, int hand_mask);
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `hand_mask` | `int` | 输入 | 参与操作的手，1 左、2 右、3 双手。 |
 
-**返回值**　1 请求已接受，0 拒绝。最终结果须再查询对应状态。
+**返回值**　1 已启动。0 表示句柄、掩码、布局、骨架映射、输入或当前标定状态等不满足条件。
 
-**状态判读**　轮询 hex_mocap_seven_step_get_state，读取 state、step 和 pending_mask。[七步流程](SDK_STATUS.zh-CN.md#seven)、[待满足条件位](SDK_STATUS.zh-CN.md#HexMocapContactCapturePending)。
+**状态判读**　继续调用 `hex_partner_tick` 和 [hex_mocap_seven_step_get_state](#hex_mocap_seven_step_get_state)。阶段 1 和 2 都保持自然平掌。仅在整轮 `state=2` 时使用完成结果。
 
 <a id="hex_mocap_seven_step_cancel"></a>
 ### `hex_mocap_seven_step_cancel`
 
-取消七步校准。
+取消正在进行或失败的标定，恢复本轮开始前的档案。
 
 ```c
 int hex_mocap_seven_step_cancel(HexMocapHandle handle);
@@ -1403,14 +1403,14 @@ int hex_mocap_seven_step_cancel(HexMocapHandle handle);
 | --- | --- | --- | --- |
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。
+**返回值**　1 已取消。0 表示句柄无效、状态不允许取消或恢复档案失败。
 
-**状态判读**　轮询 hex_mocap_seven_step_get_state，读取 state、step 和 pending_mask。[七步流程](SDK_STATUS.zh-CN.md#seven)、[待满足条件位](SDK_STATUS.zh-CN.md#HexMocapContactCapturePending)。
+**状态判读**　只能在 `state=1` 或 `state=4` 时取消。成功后[整轮状态](SDK_STATUS.zh-CN.md#seven)为 3。
 
 <a id="hex_mocap_seven_step_get_state"></a>
 ### `hex_mocap_seven_step_get_state`
 
-读取七步状态、进度和待处理标志。
+读取整轮端点标定的状态、阶段、进度和待满足条件。
 
 ```c
 int hex_mocap_seven_step_get_state(HexMocapHandle handle, HexMocapSevenStepState* state);
@@ -1421,9 +1421,9 @@ int hex_mocap_seven_step_get_state(HexMocapHandle handle, HexMocapSevenStepState
 | `handle` | `HexMocapHandle` | 输入 | 动捕句柄，由调用者持有。 |
 | `state` | `HexMocapSevenStepState*` | 输出 | 当前步骤、完成步骤及待满足条件。调用前为带 struct_size 的结构填写 sizeof(*state)；成功后读取。 |
 
-**返回值**　1 表示操作成功，0 表示操作失败。调用失败时不要使用本次输出。
+**返回值**　1 已复制状态，空闲或标定失败时也可返回 1。0 表示句柄、指针或结构大小无效。
 
-**状态判读**　轮询 hex_mocap_seven_step_get_state，读取 state、step 和 pending_mask。[七步流程](SDK_STATUS.zh-CN.md#seven)、[待满足条件位](SDK_STATUS.zh-CN.md#HexMocapContactCapturePending)。
+**状态判读**　`state` 为 0 空闲、1 进行中、2 完成、3 已取消、4 失败。`step` 是七个阶段之一。按[状态与位掩码](SDK_STATUS.zh-CN.md#seven)解释 `completed_steps` 和 `pending_mask`。[失败排查](DEBUGGING.zh-CN.md#endpoint-debug)。
 
 <a id="hex_mocap_start_guarded_profile_r"></a>
 ### `hex_mocap_start_guarded_profile_r`
@@ -2310,7 +2310,7 @@ int hex_glove_get_device_id(HexGloveHandle handle,char* output,uint32_t capacity
 <a id="hex_glove_get_hardware_info"></a>
 ### `hex_glove_get_hardware_info`
 
-读取该手最近一次硬件报告。参见[手套型号和尺码](README.zh-CN.md#glove-model)。
+读取指定手最近一次硬件报告。参见[型号与尺码](README.zh-CN.md#glove-model)。
 
 ```c
 int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareInfo* info);
@@ -2324,7 +2324,7 @@ int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareI
 
 **返回值**　1 已复制硬件信息，尚无有效报告时也可返回 1。0 表示句柄、手侧、指针或结构大小无效。
 
-**状态判读**　`valid` 仅表示手套版本字节有效。分别判断 `glove_model`、`glove_size`，-1 表示该项未知。用 `revision` 判断报告有无更新。
+**状态判读**　`valid` 只表示版本字节有效。先用 `layout` 区分 M7 和 M11，再按 [glove_model](SDK_STATUS.zh-CN.md#HexGloveModel) 判断普通款及 Pro Q、F、S。`glove_size` 的 0 至 3 依次为 S、M、L、XL。型号和尺码各自用 -1 表示未知。用 `revision` 判断硬件报告有无更新。
 
 <a id="hex_glove_list_ports"></a>
 ### `hex_glove_list_ports`

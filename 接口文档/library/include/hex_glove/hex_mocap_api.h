@@ -49,10 +49,10 @@ HEX_GLOVE_API int hex_mocap_profile_import(HexMocapHandle handle, const void* bu
  * in required_size. Query with NULL,0. Returns 0 for non-Q17/no captured
  * endpoints, invalid input, or a short buffer. The table distinguishes retained
  * observations from the fitted model's interior nodes. This local derivative
- * cannot be passed to profile_import. See docs/CALIBRATION_POINTS.md. */
+ * cannot be passed to profile_import. */
 HEX_GLOVE_API int hex_mocap_profile_points_json(HexMocapHandle handle, char* output, uint32_t capacity, uint32_t* required_size);
 /** Save writes the full HXMPCR01 to path_utf8 and a sibling obtained by replacing
- * its extension with .board.hxb (at most 30,000 bytes including its header).
+ * its extension with .board.hxb (at most 29,999 bytes including its header).
  * This write limit does not prevent loading valid older, larger board images.
  * Normally pass <name>.hexprofile.
  * UTF-8 paths. Existing files are never overwritten; .hxb paths are reserved for packages.
@@ -157,7 +157,11 @@ HEX_GLOVE_API void hex_mocap_set_palm_process_enable(
     int enable_range_clamp,
     int enable_adaptive_thumb);
 
-/* Q17: flat/open/fist, then one claw hold per finger on M7, or separate
+/* Q17: six gestures with seven ABI phases. Keep the same natural flat hand
+ * through phase 1 (5 s sensor R) and phase 2 (2 s of new open ROM data).
+ * For the first gesture, show progress 5*p/7 then (5+2*p)/7. Keep the
+ * original completed_steps bits. Next: fist and four finger contacts.
+ * Each contact is one claw hold on M7 or separate
  * pinch and claw holds on M11. Each selected hand uses its measured layout.
  * Release is allowed between holds. Only observed poses are recorded.
  * The current model need not close during capture; publishing requires a separate audit.

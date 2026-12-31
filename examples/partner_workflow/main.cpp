@@ -28,8 +28,12 @@ int main(int argc, char** argv) {
     if (!hex_partner_connect(session.partner, 0)) return 1;
     uint32_t cursor = 0, observed = 0;
     for (int64_t now = 0; now < 10000; now = SampleSession::elapsedMs(start)) {
-        hex_partner_tick(session.partner, now);
+        const int updated = hex_partner_tick(session.partner, now);
         if (!hex_partner_get_status(session.partner, &status)) return 1;
+        if (!updated) {
+            std::cerr << "Partner update failed, phase=" << status.phase << ", error=" << status.last_error << std::endl;
+            return 1;
+        }
         observed |= status.fresh_hand_mask;
         HexPartnerEvent event{};
         event.struct_size = sizeof(event);

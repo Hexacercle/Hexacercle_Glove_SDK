@@ -49,7 +49,8 @@ typedef struct HexGloveHardwareInfo {
 } HexGloveHardwareInfo;
 /* Adjust[17] = (glove_model << 4) | glove_size (0 S, 1 M, 2 L, 3 XL).
  * Missing or unsupported values are -1 independently. valid covers the version
- * bytes only. For STANDARD use layout (7 or 11) to distinguish M7 from M11. */
+ * bytes only. Use layout (7 or 11) to distinguish M7 from M11 for all models.
+ * Model codes 1, 2 and 3 select Pro Q, Pro F and Pro S respectively. */
 HEX_GLOVE_API int hex_glove_get_hardware_info(HexGloveHandle handle,int hand,HexGloveHardwareInfo* info);
 
 /* Reads the cached wireless receiver ID (six digits and NUL).

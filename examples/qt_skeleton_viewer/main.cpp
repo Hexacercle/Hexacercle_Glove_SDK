@@ -74,13 +74,14 @@ int main(int argc, char** argv) {
             });
             QTimer timer;
             QObject::connect(&timer, &QTimer::timeout, [&] {
-                hex_partner_tick(partner, clock.elapsed());
+                const int updated = hex_partner_tick(partner, clock.elapsed());
                 if (!hex_partner_get_status(partner, &status)) {
                     label->setText("Status unavailable");
                     view->poses = {};
                     view->update();
                     return;
                 }
+                if (!updated) status.fresh_hand_mask = 0;
                 label->setText(QString("Phase %1    Error %2    Fresh hand mask %3")
                     .arg(status.phase).arg(status.last_error).arg(status.fresh_hand_mask));
                 connectButton->setText(status.phase == HEX_PARTNER_STOPPED || status.phase == HEX_PARTNER_FAILED
@@ -93,6 +94,7 @@ int main(int argc, char** argv) {
                     if (!(status.fresh_hand_mask & (1u << hand)) ||
                         !hex_mocap_get_skeleton_definition(mocap, hand, &skeleton) ||
                         !hex_mocap_get_display_pose(mocap, hand, &pose)) pose.valid_mask = 0;
+                    else pose.valid_mask &= pose.tracked_mask;
                 }
                 view->update();
             });

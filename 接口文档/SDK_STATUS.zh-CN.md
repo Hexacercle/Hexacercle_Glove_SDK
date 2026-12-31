@@ -27,6 +27,8 @@
 | `HexPartnerTiming.hand_arrival_gap_ms` | 两手最近新帧到达时刻的绝对差值，单位毫秒。缺任一手的记录时为 -1。 |
 | `HexMocapDisplayPose.valid_mask`、`tracked_mask` | 每一位对应一个节点。前者表示可用，后者表示跟踪。实时读取时先确认目标手有新帧，再用两掩码的交集筛选节点。 |
 
+`HexGloveRawHandFrame` 的 `root_timestamp_ms` 和 `tip_timestamp_ms` 是两路主机单调时钟的接收毫秒数。01/18 旋转帧保留协议序号，02/34 旋转帧使用各自接收计数的低 8 位。序号可能回绕，0 也是有效值。比较同一会话同一通道的时间戳和序号，不能仅凭序号差计算丢包率。
+
 每只手的节点编号为掌部 0，拇指 1–4，食指 5–8，中指 9–12，无名指 13–16，小指 17–20。骨架节点位和手侧位分别判断。例如左手有新帧时 `fresh_hand_mask & 1u` 非零，食指末节点的位是 `1u << 8`。每个节点的局部、世界旋转分别取 `local_rotation[i]`、`world_rotation[i]`。原始传感器的 `root` 和 `tip` 数组不能按这 21 个索引读取。
 
 <a id="booleans"></a>
@@ -41,7 +43,11 @@
 | sensor_sys / gyro / acc / mag | 0–3 | 每个传感器报告的校准等级，0 最低、3 最高。 |
 
 <a id="seven"></a>
-## 七步状态、步骤和端点掩码
+## 端点标定的七个阶段与六个动作
+
+`HexMocapSevenStepState` 的 `state` 决定整轮结果，`step` 标记当前阶段。`completed_steps` 的第 0 至 6 位分别对应阶段 1 至 7。`pending_mask` 可同时包含[等待原因](#HexMocapContactCapturePending)与[失败标志](#HexMocapSevenStepFailure)。独立平掌 R 的状态 3 和 4 另见 [HexMocapRCaptureState](#HexMocapRCaptureState)。
+
+[显示进度示例](README.zh-CN.md#q17)中的 `p` 取当前阶段的 `progress`。标称时长只用于进度提示，实际完成取决于有效输入。
 
 | 字段 | 数值 | 含义 |
 | --- | ---: | --- |
@@ -50,16 +56,18 @@
 | state | 2 | 完成 |
 | state | 3 | 已取消 |
 | state | 4 | 失败 |
-| step | 1 | 平手/R |
-| step | 2 | 张手 |
-| step | 3 | 握拳 |
-| step | 4 | 食指对指 |
-| step | 5 | 中指对指 |
-| step | 6 | 无名指对指 |
-| step | 7 | 小指对指 |
+| step | 1 | 动作 1，自然平掌 R，约 5 秒。动作进度 `5*p/7` |
+| step | 2 | 仍为动作 1，继续平掌约 2 秒，采集新的伸展基准。动作进度 `(5+2*p)/7` |
+| step | 3 | 动作 2，握拳 |
+| step | 4 | 动作 3，食指与拇指接触 |
+| step | 5 | 动作 4，中指与拇指接触 |
+| step | 6 | 动作 5，无名指与拇指接触 |
+| step | 7 | 动作 6，小指与拇指接触 |
 | 端点 completed_mask | 1 | 捏合端点已采 |
 | 端点 completed_mask | 2 | 掐合端点已采 |
 | 端点 completed_mask | 3 | 两类端点均已采 |
+
+`HexMocapContactEndpointStatus.completed_mask` 只反映当前手指已采的端点。M7 仅采掐合，不能强求两位均置位。按[端点阶段](#HexMocapContactEndpointPhase)提示动作，并用整轮 `state` 确认结束。
 
 <a id="geometry"></a>
 ## 自动几何采集及拟合原因
@@ -634,19 +642,26 @@ HexMocapRCaptureDiagnostic.stage。 [声明](library/include/hex_glove/mocap_dri
 | 数值 | C 常量 | 含义 |
 | ---: | --- | --- |
 | -1 | `HEX_GLOVE_MODEL_UNKNOWN` | 型号缺失或不支持 |
-| 0 | `HEX_GLOVE_MODEL_STANDARD` | 普通款，根据 `layout` 区分 M7 和 M11 |
-| 1 | `HEX_GLOVE_MODEL_M11_PRO_Q` | M11 Pro Q 版 |
-| 2 | `HEX_GLOVE_MODEL_M11_PRO_F` | M11 Pro F 版 |
+| 0 | `HEX_GLOVE_MODEL_STANDARD` | 普通款 |
+| 1 | `HEX_GLOVE_MODEL_PRO_Q` | Pro Q 版 |
+| 2 | `HEX_GLOVE_MODEL_PRO_F` | Pro F 版 |
+| 3 | `HEX_GLOVE_MODEL_PRO_S` | Pro S 版 |
+
+以上型号都要结合 [layout](#HexGloveImuLayout) 判断 M7 或 M11。旧常量 `HEX_GLOVE_MODEL_M11_PRO_Q` 和 `HEX_GLOVE_MODEL_M11_PRO_F` 分别是 1 和 2 的别名，仅用于兼容既有代码。
 
 <a id="HexGloveProductLine"></a>
 ## HexGloveProductLine
 
-定义见随包头文件。 [声明](library/include/hex_glove/types.h)
+`HexGloveDeviceSnapshot.product_left` 和 `product_right` 组合了布局与型号。数值与 `glove_model` 不通用。 [声明](library/include/hex_glove/types.h)
 
 | 数值 | C 常量 | 中文含义 |
 | ---: | --- | --- |
 | 0 | `HEX_GLOVE_PRODUCT_UNKNOWN` | 产品未知 |
 | 1 | `HEX_GLOVE_PRODUCT_M11_PRO_Q` | M11 Pro Q 版 |
 | 2 | `HEX_GLOVE_PRODUCT_M11_PRO_F` | M11 Pro F 版 |
+| 3 | `HEX_GLOVE_PRODUCT_M11_PRO_S` | M11 Pro S 版 |
+| 4 | `HEX_GLOVE_PRODUCT_M7_PRO_Q` | M7 Pro Q 版 |
+| 5 | `HEX_GLOVE_PRODUCT_M7_PRO_F` | M7 Pro F 版 |
+| 6 | `HEX_GLOVE_PRODUCT_M7_PRO_S` | M7 Pro S 版 |
 | 7 | `HEX_GLOVE_PRODUCT_M7` | M7 |
 | 11 | `HEX_GLOVE_PRODUCT_M11` | M11 |

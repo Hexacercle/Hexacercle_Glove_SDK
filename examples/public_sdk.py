@@ -85,6 +85,19 @@ class Event(C.Structure):
     ]
 
 
+class HardwareInfo(C.Structure):
+    _fields_ = [("struct_size", U32)]
+    _fields_ += [(name, I32) for name in (
+        "valid", "layout", "glove_size", "sensor_count", "all_sys_mag_ready")]
+    _fields_ += [("ready_sensor_mask", U32)]
+    _fields_ += [(name, C.c_uint8) for name in (
+        "hardware_major", "hardware_minor", "software_major", "software_minor")]
+    _fields_ += [("device_code", C.c_char * 3)]
+    _fields_ += [(name, C.c_uint8 * 11) for name in (
+        "sensor_sys", "sensor_gyro", "sensor_acc", "sensor_mag")]
+    _fields_ += [("glove_model", C.c_int8), ("revision", U64)]
+
+
 class Receive(C.Structure):
     _fields_ = [
         ("struct_size", U32), ("version", U32), ("bytes", U64), ("frames", U64),
@@ -219,8 +232,10 @@ class Session:
         return value
 
     def tick(self, start_r=False):
-        self._tick(self.partner, self.now())
+        updated = self._tick(self.partner, self.now())
         status = self.status()
+        if updated != 1:
+            raise RuntimeError(f"Partner update failed, phase={status.phase}, error={status.last_error}")
         if start_r and status.fresh_hand_mask and not self.r_requested:
             self.r_requested = True
             if not self._start_r(self.mocap, status.fresh_hand_mask, 2.0):
@@ -248,6 +263,29 @@ class Session:
     def skeleton(self, hand):
         value = sized(Skeleton)
         return value if self._skeleton(self.mocap, hand, C.byref(value)) else None
+
+    def _read_hardware(self, hand):
+        if not hasattr(self.lib, "hex_glove_get_hardware_info"):
+            return None
+        value = sized(HardwareInfo)
+        read = bind(self.lib, "hex_glove_get_hardware_info", C.c_int, HANDLE, C.c_int, PTR(HardwareInfo))
+        return value if read(self.glove, hand, C.byref(value)) == 1 else None
+
+    def probe_model_field(self):
+        # Call only on a new, disconnected session. Older DLLs had an unused
+        # padding byte here. Only a library reporting UNKNOWN can supply a model.
+        baseline = self._read_hardware(0)
+        return baseline is not None and not baseline.valid and baseline.glove_model == -1
+
+    def hardware_info(self, hand, model_available):
+        hw = self._read_hardware(hand)
+        if hw is None:
+            return dict(read_ok=False)
+        model = hw.glove_model if hw.valid and model_available and 0 <= hw.glove_model <= 3 else -1
+        size = hw.glove_size if hw.valid and 0 <= hw.glove_size <= 3 else -1
+        layout = hw.layout if hw.valid and hw.layout in (7, 11) else 0
+        return dict(read_ok=True, valid=bool(hw.valid), layout=layout, glove_model=model,
+                    glove_size=size, revision=hw.revision)
 
     def receive(self):
         value = sized(Receive)

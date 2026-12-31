@@ -6,7 +6,7 @@
 | [Python 快速入门](python_quickstart/main.py) | 用 ctypes 连接手套，读取跟踪帧和掌心位置 |
 | 双手快照 · [Python](external_snapshot/main.py) / [C++](external_snapshot/main.cpp) | 用一次连接轮询读取双手；导出骨骼 JSONL。Python 版还支持角度 CSV 和左右手骨骼 JSON |
 | [C++ 连接工作流](partner_workflow/main.cpp) | 无线接收器、双有线、自动重连、端口绑定档案、连接事件和新帧统计 |
-| [SDK 自检](sdk_doctor/main.py) | 检查动态库、可见串口、档案导入、连接状态和接收统计，可导出 JSON |
+| [SDK 自检](sdk_doctor/main.py) | 检查动态库、可见串口、档案导入、连接状态、接收统计和[两手型号及尺码](../接口文档/DEBUGGING.zh-CN.md#model-debug)，可导出 JSON |
 | [MuJoCo 骨架显示](mujoco_sdk_skeleton/main.py) | 查看每手 21 个节点，附骨架模型和离线加载检查 |
 | [Qt 骨架查看器](qt_skeleton_viewer/main.cpp) | 连接手套，显示左右手骨架和连接状态 |
 | [Qt FBX 控件嵌入](qt_fbx_embed/main.cpp) | 在 Qt 窗口中嵌入随包的 Windows MSVC FBX 控件 |
@@ -30,7 +30,7 @@ MinGW 请使用 Ninja 和 MinGW x64 工具链。Linux 可运行 `cmake -S exampl
 
 ## Python
 
-使用与动态库架构一致的 Python 3.8 或更新版本。Windows x64 请用 64 位 Python。默认加载本机架构的随包主库，也可用 `--lib` 指定路径。自检默认只读取库和串口列表。实时示例可指定接收器、使用 `--wired LEFT RIGHT` 或自动搜索接收器。连接后需要有效的新鲜跟踪帧才能输出骨架。角度 CSV 还需要当前帧具备有效角度零位。
+使用与动态库架构一致的 Python 3.8 或更新版本。Windows x64 请用 64 位 Python。默认加载本机架构的随包主库，也可用 `--lib` 指定路径。自检默认离线加载库、枚举端口、初始化会话并检查硬件报告缓存。指定连接参数才尝试连接手套。实时示例可指定接收器、使用 `--wired LEFT RIGHT` 或自动搜索接收器。连接后需要有效的新鲜跟踪帧才能输出骨架。角度 CSV 还需要当前帧具备有效角度零位。
 
 ```text
 python examples/sdk_doctor/main.py

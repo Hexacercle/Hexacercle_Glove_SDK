@@ -1,6 +1,6 @@
 # SDK 库文件与平台选择
 
-12.24 公开 SDK 提供九套主库，统一导出 125 个 C 接口。按平台 ZIP 解压后可使用对应的头文件、动态库和示例。
+12.31 公开 SDK 提供九套主库，统一导出 125 个 C 接口。按平台 ZIP 解压后可使用对应的头文件、动态库和示例。
 
 C/C++ 头文件搜索目录统一设为 `library/include`。`hex_glove/hex_partner_api.h` 提供连接控制，`hex_glove/hex_mocap_api.h` 提供骨架姿态，`hex_glove/hex_angles_api.h` 提供关节角计算。SDK 使用 C ABI，示例以 C++17 编译。
 

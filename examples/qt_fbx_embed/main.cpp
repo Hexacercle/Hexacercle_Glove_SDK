@@ -50,8 +50,13 @@ int main(int argc, char** argv) {
     int sourceLayout[2] = {11, 11};
     QTimer timer;
     QObject::connect(&timer, &QTimer::timeout, [&] {
-        hex_partner_tick(sdk.partner, SampleSession::elapsedMs(clock));
-        if (!hex_partner_get_status(sdk.partner, &status)) return;
+        const int updated = hex_partner_tick(sdk.partner, SampleSession::elapsedMs(clock));
+        if (!hex_partner_get_status(sdk.partner, &status)) {
+            label->setText("Status unavailable");
+            for (int hand = 0; hand < 2; ++hand) hex_qt_fbx_set_pose(view, hand, nullptr);
+            return;
+        }
+        if (!updated) status.fresh_hand_mask = 0;
         label->setText(QString("Phase %1  Error %2  Fresh hands %3")
             .arg(status.phase).arg(status.last_error).arg(status.fresh_hand_mask));
         button->setText(status.phase == HEX_PARTNER_STOPPED || status.phase == HEX_PARTNER_FAILED

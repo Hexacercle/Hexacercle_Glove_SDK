@@ -36,8 +36,12 @@ int main(int argc, char** argv) {
     constexpr uint32_t allJoints = 0x1fffff;
     constexpr uint32_t movingJoints = allJoints ^ ((1u<<4)|(1u<<8)|(1u<<12)|(1u<<16)|(1u<<20));
     for (int64_t now = 0; now < 10000; now = SampleSession::elapsedMs(start)) {
-        hex_partner_tick(session.partner, now);
+        const int updated = hex_partner_tick(session.partner, now);
         if (!hex_partner_get_status(session.partner, &status)) return 1;
+        if (!updated) {
+            std::cerr << "Partner update failed, phase=" << status.phase << ", error=" << status.last_error << std::endl;
+            return 1;
+        }
         for (int hand = 0; hand < 2; ++hand) {
             const auto bit = 1u << hand;
             if (!(status.fresh_hand_mask & bit)) continue;

@@ -32,7 +32,7 @@ typedef struct HexGloveResampledStream {
     int64_t before_timestamp_us;    /* Actual monotonic host receive times; 0 if absent. */
     int64_t after_timestamp_us;
     uint64_t source_epoch;          /* Receive continuity epoch, never bridges an outage. */
-    uint32_t before_sequence;       /* Original 8-bit wire sequence, widened for ABI. */
+    uint32_t before_sequence;       /* 01/18: wire sequence. 02/34: low byte of stream frame count. */
     uint32_t after_sequence;
     uint32_t quaternion_valid_mask; /* Bits 0..5; missing sensor slots stay zero. */
     uint32_t reserved;

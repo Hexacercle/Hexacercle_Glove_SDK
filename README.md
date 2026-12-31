@@ -1,4 +1,4 @@
-# Hexacercle 手套 SDK · 12.24 GitHub 公开版
+# Hexacercle 手套 SDK · 12.31 GitHub 公开版
 
 SDK, API documentation, and C++/Python examples for Hexacercle motion capture gloves.
 
